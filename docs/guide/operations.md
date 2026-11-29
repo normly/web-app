@@ -415,26 +415,33 @@ file publishes no port for it.
 | Variable | Meaning | Starting default |
 |---|---|---|
 | `NORMLY_AUTH_LOGIN_ATTEMPTS_PER_ADDRESS` | Sign-in attempts per client address, per 15 minutes | 30 |
-| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT` | Failed sign-ins per target address, per 15 minutes | 10 |
+| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT` | Failed sign-ins per target address and client address, per 15 minutes | 10 |
+| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL` | Failed sign-ins per target address from all client addresses, per 15 minutes | 100 |
 | `NORMLY_AUTH_REGISTRATIONS_PER_ADDRESS_HOURLY` | Registrations per client address, per hour | 10 |
 | `NORMLY_AUTH_MAIL_REQUESTS_PER_ADDRESS_HOURLY` | Mail requests per client address, per hour | 20 |
-| `NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY` | Account mails per recipient, per hour, across all mail kinds | 3 |
+| `NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY` | Account mails per recipient and client address, per hour, across all mail kinds | 3 |
+| `NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY` | Account mails per recipient from all client addresses, per hour | 10 |
 
 The defaults are starting points, not measured values. Invalid values fail
 the start of the accounts service. Windows are fixed (aligned to the quarter
 hour and the hour), not sliding.
 
 A limit per client address answers 429; IPv6 callers are counted per /64
-prefix. Once an address has too many failed sign-ins, every sign-in for it
-answers 429 until the window ends, even with the right password. A mail
-beyond the recipient limit is not sent, and the response does not change.
+prefix. Once a client address has too many failed sign-ins for a target
+address, every sign-in for that target from that client address answers 429
+until the window ends, even with the right password. The owner signing in
+from elsewhere is not affected. Only the total, counted over all client
+addresses, locks the target for everyone; an address that keeps trying after
+its own lock does not add to it. The password check on a verification link
+is limited the same way, per link. A mail beyond a recipient limit is not
+sent, and the response does not change. Account mails are sent after the
+response, so its timing does not reveal whether an account exists.
 
-The per-target limits are a trade-off. Someone who knows an address can keep
-its password sign-in locked by repeating failed attempts every 15 minutes,
-and can use up its hourly mails, which also blocks the magic link and the
-password reset for that hour. Google sign-in stays available. If an account
-is targeted this way, raise `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT` or block
-the attacking addresses at the proxy.
+Locking out an owner therefore takes many client addresses: enough to reach
+`NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL` or
+`NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY`. Google sign-in stays
+available. If an account is targeted this way, block the attacking addresses
+at the proxy or raise the totals.
 
 Many users behind one address (a company network) share the per-address
 limits; raise them if they hit the limits during normal use.
