@@ -72,6 +72,16 @@ KINDS: dict[str, dict[str, dict[str, str | None]]] = {
             "note": "Der Link ist {validity} gültig. Du hast das nicht angefordert? "
                     "Dann ignoriere diese Mail.",
         },
+        "email_changed_notice": {
+            "subject": "Die E-Mail-Adresse deines normly-Kontos wurde geändert",
+            "heading": "E-Mail-Adresse geändert",
+            "paragraph": "Dein normly-Konto verwendet ab jetzt {new_email}. Alle anderen "
+                         "Anmeldungen wurden beendet.",
+            "button": "Änderung rückgängig machen",
+            "note": "Warst du das nicht? Dann setzt der Link {validity} lang diese Adresse "
+                    "wieder ein und beendet alle Anmeldungen. Danach meldest du dich per "
+                    "Anmeldelink oder Passwort-Reset neu an. Warst du es, ignoriere diese Mail.",
+        },
         "watch_new_edition": {
             "subject": "Neue Ausgabe: {designation}",
             "heading": "Neue Ausgabe von {designation}",
@@ -172,6 +182,16 @@ KINDS: dict[str, dict[str, dict[str, str | None]]] = {
             "button": "Confirm address",
             "note": "The link is valid for {validity}. You did not request this? "
                     "Then ignore this email.",
+        },
+        "email_changed_notice": {
+            "subject": "The email address of your normly account was changed",
+            "heading": "Email address changed",
+            "paragraph": "Your normly account now uses {new_email}. All other sign-ins "
+                         "were ended.",
+            "button": "Undo the change",
+            "note": "Was this not you? For {validity}, the link restores this address and "
+                    "ends every sign-in. Then sign in again with a sign-in link or a password "
+                    "reset. If it was you, ignore this email.",
         },
         "watch_new_edition": {
             "subject": "New edition: {designation}",

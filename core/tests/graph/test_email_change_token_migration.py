@@ -81,3 +81,45 @@ def test_the_orm_mirrors_the_0042_constraint():
     [check] = [c for c in AccountTokenORM.__table__.constraints
                if c.name == "ck_account_token_account_or_email"]
     assert "email_change" in str(check.sqltext)
+
+
+def test_0043_round_trip_adds_the_email_revert_purpose(db_url, migrated_engine):
+    cfg = _alembic(db_url)
+    account = uuid.uuid4()
+    with migrated_engine.begin() as connection:
+        connection.execute(
+            sa.text("INSERT INTO account (id, email) VALUES (:a, 'mig0043@example.de')"),
+            {"a": account},
+        )
+    try:
+        # At head: a revert token carries the account and the address it restores.
+        with migrated_engine.begin() as connection:
+            _insert(connection, account, "previous@example.de", "email_revert", "mig43-revert")
+        assert _rejected(migrated_engine, None, "x@example.de", "email_revert", "mig43-noacc")
+
+        command.downgrade(cfg, "0042")
+        with migrated_engine.begin() as connection:
+            tokens = connection.execute(sa.text(
+                "SELECT token FROM account_token WHERE account_id = :a"
+            ), {"a": account}).scalars().all()
+        assert tokens == []
+        assert _rejected(migrated_engine, account, "y@example.de", "email_revert", "mig43-old")
+
+        command.upgrade(cfg, "head")
+        with migrated_engine.begin() as connection:
+            _insert(connection, account, "again@example.de", "email_revert", "mig43-again")
+    finally:
+        command.upgrade(cfg, "head")
+        with migrated_engine.begin() as connection:
+            connection.execute(
+                sa.text("DELETE FROM account_token WHERE account_id = :a"), {"a": account}
+            )
+            connection.execute(sa.text("DELETE FROM account WHERE id = :a"), {"a": account})
+
+
+def test_the_orm_mirrors_the_0043_constraint():
+    from normly_core.graph.postgres.orm import AccountTokenORM
+
+    [check] = [c for c in AccountTokenORM.__table__.constraints
+               if c.name == "ck_account_token_account_or_email"]
+    assert "email_revert" in str(check.sqltext)

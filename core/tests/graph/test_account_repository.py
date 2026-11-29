@@ -414,3 +414,40 @@ def test_an_email_change_token_needs_both_account_and_address(db_session, with_a
             purpose=AccountTokenPurpose.EMAIL_CHANGE, token=f"change-{with_account}",
             created_at=now, expires_at=now + timedelta(hours=24),
         )
+
+
+def test_delete_for_account_can_limit_itself_to_purposes(db_session):
+    account = PostgresAccountRepository(db_session).create_account(
+        email="tok-purposes@example.de", password_hash="hashed"
+    )
+    token_repo = PostgresAccountTokenRepository(db_session)
+    now = datetime.now(timezone.utc)
+    token_repo.create_token(
+        account_id=account.id, purpose=AccountTokenPurpose.PASSWORD_RESET, token="p-reset",
+        created_at=now, expires_at=now + timedelta(hours=1),
+    )
+    token_repo.create_token(
+        account_id=account.id, email="previous@example.de",
+        purpose=AccountTokenPurpose.EMAIL_REVERT, token="p-revert",
+        created_at=now, expires_at=now + timedelta(days=7),
+    )
+
+    deleted = token_repo.delete_for_account(
+        account.id, purposes=(AccountTokenPurpose.PASSWORD_RESET,)
+    )
+
+    assert deleted == 1
+    assert token_repo.find_unconsumed_token("p-reset", AccountTokenPurpose.PASSWORD_RESET) is None
+    assert token_repo.find_unconsumed_token("p-revert", AccountTokenPurpose.EMAIL_REVERT)
+
+
+def test_an_email_revert_token_needs_the_account_and_the_address(db_session):
+    account = PostgresAccountRepository(db_session).create_account(
+        email="tok-revert@example.de", password_hash="hashed"
+    )
+    now = datetime.now(timezone.utc)
+    with pytest.raises(ValueError):
+        PostgresAccountTokenRepository(db_session).create_token(
+            account_id=account.id, purpose=AccountTokenPurpose.EMAIL_REVERT, token="r-1",
+            created_at=now, expires_at=now + timedelta(days=7),
+        )

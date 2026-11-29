@@ -2,6 +2,7 @@
 # Copyright (C) 2026 normly contributors
 
 import uuid
+from collections.abc import Collection
 from datetime import date, datetime, timezone
 
 import sqlalchemy as sa
@@ -2986,11 +2987,15 @@ class PostgresAccountSessionRepository(AccountSessionRepository):
         )
         return result.rowcount > 0
 
-    def delete_sessions_for_account(self, account_id: uuid.UUID) -> int:
-        result = self._session.execute(
-            sa.delete(AccountSessionORM).where(AccountSessionORM.account_id == account_id)
+    def delete_sessions_for_account(
+        self, account_id: uuid.UUID, *, except_session_id: uuid.UUID | None = None
+    ) -> int:
+        statement = sa.delete(AccountSessionORM).where(
+            AccountSessionORM.account_id == account_id
         )
-        return result.rowcount
+        if except_session_id is not None:
+            statement = statement.where(AccountSessionORM.id != except_session_id)
+        return self._session.execute(statement).rowcount
 
 
 def _account_token_to_domain(orm: AccountTokenORM) -> AccountToken:
@@ -3014,11 +3019,12 @@ class PostgresAccountTokenRepository(AccountTokenRepository):
         # the caller's session usable: an IntegrityError from the check
         # constraint would abort the surrounding transaction, and this is a
         # programming error at the call site, never user input.
-        if purpose is AccountTokenPurpose.EMAIL_CHANGE:
-            # The account to change and the pending address it changes to.
+        if purpose in (AccountTokenPurpose.EMAIL_CHANGE, AccountTokenPurpose.EMAIL_REVERT):
+            # The account to change and the address it changes to: the
+            # pending one, or for a revert the previous one.
             if account_id is None or email is None:
                 raise ValueError(
-                    "an email_change token needs both account_id and email, "
+                    f"an {purpose.value} token needs both account_id and email, "
                     f"got account_id={account_id!r} and email={email!r}"
                 )
         elif (account_id is None) == (email is None):
@@ -3043,11 +3049,14 @@ class PostgresAccountTokenRepository(AccountTokenRepository):
         )
         return result.rowcount
 
-    def delete_for_account(self, account_id: uuid.UUID) -> int:
-        result = self._session.execute(
-            sa.delete(AccountTokenORM).where(AccountTokenORM.account_id == account_id)
-        )
-        return result.rowcount
+    def delete_for_account(
+        self, account_id: uuid.UUID, *,
+        purposes: Collection[AccountTokenPurpose] | None = None,
+    ) -> int:
+        statement = sa.delete(AccountTokenORM).where(AccountTokenORM.account_id == account_id)
+        if purposes is not None:
+            statement = statement.where(AccountTokenORM.purpose.in_(list(purposes)))
+        return self._session.execute(statement).rowcount
 
     def find_unconsumed_token(
         self, token: str, purpose: AccountTokenPurpose
