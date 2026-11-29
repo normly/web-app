@@ -6,6 +6,7 @@ import io
 import re
 
 from PIL import Image
+from tests.auth_support import register_and_sign_in
 
 
 def _make_1x1_png() -> bytes:
@@ -16,9 +17,7 @@ def _make_1x1_png() -> bytes:
 
 def test_full_account_profile_lifecycle(client, email_sender):
     # 1. Register.
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "lifecycle@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "lifecycle@example.de", "password": "correct horse battery staple"},
     )
     assert register.status_code == 200
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}

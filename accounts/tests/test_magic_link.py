@@ -10,6 +10,7 @@ from sqlalchemy import select
 from normly_core.graph.domain import AccountTokenPurpose
 from normly_core.graph.postgres.orm import AccountTokenORM
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
+from tests.auth_support import register_and_sign_in
 
 
 class _RaisingEmailSender:
@@ -79,9 +80,7 @@ def test_magic_link_confirm_creates_the_account_for_an_unknown_email(client, db_
 
 
 def test_magic_link_request_reuses_an_existing_account(client, db_session, email_sender):
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "existing@example.de", "password": "correct horse battery staple"},
+    register_and_sign_in(client, {"email": "existing@example.de", "password": "correct horse battery staple"},
     )
     account_before = PostgresAccountRepository(db_session).get_account_by_email(
         "existing@example.de"
@@ -191,8 +190,7 @@ def test_magic_link_confirm_creates_the_account_with_the_request_language(
 def test_magic_link_on_an_unverified_account_resets_the_registrants_credentials(
     client, db_session
 ):
-    client.post("/v1/accounts/register",
-                json={"email": "squatted@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "squatted@example.de", "password": "correct horse"})
     squatter = client.post("/v1/accounts/login",
                            json={"email": "squatted@example.de", "password": "correct horse"})
     squatter_headers = {"Authorization": f"Bearer {squatter.json()['session_token']}"}
@@ -213,8 +211,7 @@ def test_magic_link_on_an_unverified_account_resets_the_registrants_credentials(
 def test_magic_link_on_a_verified_account_keeps_password_and_sessions(client, db_session):
     from datetime import datetime, timezone
 
-    client.post("/v1/accounts/register",
-                json={"email": "verified-ml@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "verified-ml@example.de", "password": "correct horse"})
     account = PostgresAccountRepository(db_session).get_account_by_email("verified-ml@example.de")
     PostgresAccountRepository(db_session).mark_email_verified(account.id, datetime.now(timezone.utc))
     first = client.post("/v1/accounts/login",

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
+from normly_core.graph.domain import canonical_email
 from normly_core.graph.postgres.repositories import (
     GoogleIdentityAlreadyLinkedError,
     PostgresAccountGoogleIdentityRepository,
@@ -160,7 +161,7 @@ def google_callback(
     # _create_session_response refuses below without any change to it.
     if (
         profile.email_verified
-        and profile.email == account.email
+        and canonical_email(profile.email) == account.email
         and account.email_verified_at is None
         and account.blocked_at is None
     ):

@@ -58,6 +58,24 @@ def db_session(migrated_engine):
     connection.close()
 
 
+# Every app a test builds reads its limits from here at start. Generous, so
+# that the many tests sharing the TestClient address and a few addresses never
+# hit a limit; the tests of the limits themselves set low ones on app.state.
+_GENEROUS_AUTH_LIMITS = {
+    "NORMLY_AUTH_LOGIN_ATTEMPTS_PER_ADDRESS": "100000",
+    "NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT": "100000",
+    "NORMLY_AUTH_REGISTRATIONS_PER_ADDRESS_HOURLY": "100000",
+    "NORMLY_AUTH_MAIL_REQUESTS_PER_ADDRESS_HOURLY": "100000",
+    "NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY": "100000",
+}
+
+
+@pytest.fixture(autouse=True)
+def _generous_auth_limits(monkeypatch):
+    for name, value in _GENEROUS_AUTH_LIMITS.items():
+        monkeypatch.setenv(name, value)
+
+
 @pytest.fixture()
 def email_sender():
     return RecordingEmailSender()

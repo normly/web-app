@@ -8,10 +8,11 @@ from sqlalchemy import select
 from normly_core.graph.domain import AccountTokenPurpose
 from normly_core.graph.postgres.orm import AccountTokenORM
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
+from tests.auth_support import register_and_sign_in
 
 
 def _register(client, email, password):
-    return client.post("/v1/accounts/register", json={"email": email, "password": password})
+    return register_and_sign_in(client, {"email": email, "password": password})
 
 
 def _verification_token(db_session, email):
@@ -119,9 +120,7 @@ def test_resend_verification_email_returns_the_same_response_for_an_unknown_addr
 
 
 def test_resend_mails_in_the_request_language(client, email_sender):
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "resend-en@example.de", "password": "correct horse battery staple"},
+    register_and_sign_in(client, {"email": "resend-en@example.de", "password": "correct horse battery staple"},
     )
     email_sender.sent.clear()
 

@@ -17,6 +17,7 @@ from normly_core.graph.postgres.repositories import (
 )
 
 from normly_accounts.credentials import end_other_sign_ins, reset_credentials
+from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_email_sender, get_session
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
@@ -81,9 +82,14 @@ def verify_email(
 def resend_verification_email(
     payload: VerifyEmailResendRequest, session: Session = Depends(get_session),
     email_sender: EmailSender = Depends(get_email_sender),
+    limiter: AuthRateLimiter = Depends(get_auth_limiter),
 ) -> dict:
+    # Limits first: they commit (auth_limits). Counted for any address, as on
+    # the reset request.
+    limiter.check_mail_request()
+    mail_allowed = limiter.may_mail(payload.email)
     account = PostgresAccountRepository(session).get_account_by_email(payload.email)
-    if account is not None and account.email_verified_at is None:
+    if mail_allowed and account is not None and account.email_verified_at is None:
         now = datetime.now(timezone.utc)
         token = PostgresAccountTokenRepository(session).create_token(
             account_id=account.id, purpose=AccountTokenPurpose.EMAIL_VERIFICATION,

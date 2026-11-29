@@ -16,17 +16,78 @@ class _RaisingEmailSender:
         raise OSError("simulated SMTP outage")
 
 
-def test_register_creates_an_account_and_returns_a_session(client, email_sender):
+_NEUTRAL = {"status": "check_your_email"}
+
+
+def test_register_creates_an_unverified_account_without_signing_in(client, db_session):
     response = client.post(
         "/v1/accounts/register",
         json={"email": "new@example.de", "password": "correct horse battery staple"},
     )
 
     assert response.status_code == 200
-    body = response.json()
-    assert body["account"]["email"] == "new@example.de"
-    assert body["account"]["email_verified"] is False
-    assert "session_token" in body
+    assert response.json() == _NEUTRAL
+    account = PostgresAccountRepository(db_session).get_account_by_email("new@example.de")
+    assert account is not None and account.email_verified_at is None
+
+
+def test_register_answers_an_existing_address_exactly_like_a_new_one(client):
+    first = client.post(
+        "/v1/accounts/register",
+        json={"email": "taken@example.de", "password": "correct horse battery staple"},
+    )
+    again = client.post(
+        "/v1/accounts/register",
+        json={"email": "taken@example.de", "password": "a different password"},
+    )
+
+    assert (again.status_code, again.json()) == (first.status_code, first.json())
+
+
+def test_register_with_an_existing_address_mails_its_owner_and_changes_nothing(
+    client, email_sender, db_session,
+):
+    client.post(
+        "/v1/accounts/register",
+        json={"email": "owner@example.de", "password": "correct horse battery staple"},
+    )
+    before = PostgresAccountRepository(db_session).get_account_by_email("owner@example.de")
+    email_sender.sent.clear()
+
+    client.post(
+        "/v1/accounts/register",
+        json={"email": "Owner@Example.de", "password": "a different password"},
+    )
+
+    assert [m["to"] for m in email_sender.sent] == ["owner@example.de"]
+    assert email_sender.sent[0]["subject"] == "Du hast bereits ein normly-Konto"
+    assert "http://localhost:3000/login" in email_sender.sent[0]["body"]
+    assert PostgresAccountRepository(db_session).get_account_by_email("owner@example.de") == before
+
+
+def test_register_with_the_address_of_a_blocked_account_sends_nothing(
+    client, email_sender, db_session,
+):
+    from datetime import datetime, timezone
+
+    from normly_core.graph.domain import BlockReason
+
+    client.post(
+        "/v1/accounts/register",
+        json={"email": "blocked-reg@example.de", "password": "correct horse battery staple"},
+    )
+    repo = PostgresAccountRepository(db_session)
+    account = repo.get_account_by_email("blocked-reg@example.de")
+    repo.block_account(account.id, reason=BlockReason.ABUSE, blocked_at=datetime.now(timezone.utc))
+    email_sender.sent.clear()
+
+    response = client.post(
+        "/v1/accounts/register",
+        json={"email": "blocked-reg@example.de", "password": "x"},
+    )
+
+    assert response.json() == _NEUTRAL
+    assert email_sender.sent == []
 
 
 def test_register_sends_a_verification_email(client, email_sender):
@@ -52,21 +113,7 @@ def test_register_verification_email_contains_an_absolute_link(client, email_sen
     assert match.group(1)
 
 
-def test_register_rejects_a_duplicate_email(client):
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "dup@example.de", "password": "correct horse battery staple"},
-    )
-
-    response = client.post(
-        "/v1/accounts/register",
-        json={"email": "dup@example.de", "password": "a different password"},
-    )
-
-    assert response.status_code == 409
-
-
-def test_register_still_returns_a_session_when_email_delivery_fails(
+def test_register_still_succeeds_when_email_delivery_fails(
     db_url, monkeypatch, db_session
 ):
     monkeypatch.setenv("NORMLY_DATABASE_URL", db_url)
@@ -87,9 +134,8 @@ def test_register_still_returns_a_session_when_email_delivery_fails(
     # persisted by the time send() is called, and the spec is explicit that
     # the request itself "does NOT fail" when SMTP is down.
     assert response.status_code == 200
-    body = response.json()
-    assert body["account"]["email"] == "outage@example.de"
-    assert "session_token" in body
+    assert response.json() == _NEUTRAL
+    assert PostgresAccountRepository(db_session).get_account_by_email("outage@example.de")
 
 
 def test_register_mails_in_german_by_default_with_html(client, email_sender):
@@ -109,7 +155,7 @@ def test_register_stores_the_locale_and_mails_in_it(client, email_sender, db_ses
         json={"email": "en-user@example.de", "password": "correct horse battery staple",
               "locale": "en"},
     )
-    assert response.json()["account"]["locale"] == "en"
+    assert response.status_code == 200
     assert email_sender.sent[0]["subject"] == "Confirm your email address"
     account = PostgresAccountRepository(db_session).get_account_by_email("en-user@example.de")
     assert account.locale == "en"

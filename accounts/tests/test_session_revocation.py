@@ -17,12 +17,13 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountSessionRepository,
     PostgresOAuthStateRepository,
 )
+from tests.auth_support import register_and_sign_in
 
 _PASSWORD = "first secret"
 
 
 def _register(client, email, password=_PASSWORD):
-    response = client.post("/v1/accounts/register", json={"email": email, "password": password})
+    response = register_and_sign_in(client, {"email": email, "password": password})
     assert response.status_code == 200
     return response.json()["session_token"]
 

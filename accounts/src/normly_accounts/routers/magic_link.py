@@ -18,6 +18,7 @@ from normly_core.graph.postgres.repositories import (
 )
 
 from normly_accounts.credentials import reset_credentials
+from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_email_sender, get_session
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
@@ -41,7 +42,14 @@ def _public_base_url() -> str:
 def request_magic_link(
     payload: MagicLinkRequestRequest, session: Session = Depends(get_session),
     email_sender: EmailSender = Depends(get_email_sender),
+    limiter: AuthRateLimiter = Depends(get_auth_limiter),
 ) -> dict:
+    # Limits first: they commit (auth_limits). Counted for any address, as on
+    # the reset request; beyond the cap the same neutral answer, without
+    # token or mail.
+    limiter.check_mail_request()
+    if not limiter.may_mail(payload.email):
+        return {"status": "if_the_request_is_valid_an_email_was_sent"}
     account = PostgresAccountRepository(session).get_account_by_email(payload.email)
     if account is not None and account.blocked_at is not None:
         # Same neutral answer as for any address: no token, no mail.
