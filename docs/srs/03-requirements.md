@@ -1088,7 +1088,7 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Rationale:** Publishers are less concerned about unauthorized access from outside than about authorized users systematically draining the collection. Without effective protection against bulk extraction, the promise from REQ-PART-004 is not robust and providing full texts cannot be negotiated.
 
-**Acceptance criteria:** Rate limiting and quotas active per user access; anomaly detection with defined thresholds; evaluation per publisher possible.
+**Acceptance criteria:** Rate limiting and quotas active per user access; anonymous limits count per browser ID and client address and are additionally capped per client address (IPv6 per /64 prefix), so a new browser ID does not lift them; a browser ID not in the issued format is ignored; requests one service makes to another on a user's behalf count against that user's limit; anomaly detection with defined thresholds; evaluation per publisher possible.
 
 **Acceptance test:** A simulated extraction attempt is detected, throttled and logged.
 

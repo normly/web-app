@@ -403,6 +403,34 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
         print(pool, r.pool_totals(pool=pool, day=date.today()))"
 ```
 
+## API rate limits
+
+The `api` service limits anonymous requests per minute (REQ-SEC-004). Each
+request counts against the caller, keyed by the browser ID (cookie
+`normly_anon_id`) and the client address, and against the client address
+alone:
+
+| Counter | Limit per minute |
+|---|---|
+| browser ID and client address | 300 |
+| client address (IPv6 per /64 prefix) | 900 |
+
+A request beyond either limit answers 429. The browser ID is chosen by the
+browser, so only the per-address counter bounds a caller that keeps changing
+it; a value that is not a UUID is ignored. A request the caller's own counter
+refuses does not count against the address, so other users behind the same
+address keep their share. The client address is the rightmost
+`X-Forwarded-For` entry. The `chat` service passes the caller's browser ID
+and address on to `api` for the lookups it makes for an answer or a chat
+history, so these count against that caller too. When `api` refuses such a
+lookup, `chat` answers a structural question with 503 and leaves the affected
+citations of a loaded chat history unlabelled.
+
+The limits are constants in `api/src/normly_api/rate_limit.py`, starting
+points rather than measured values. Many users behind one address (a company
+network) share the per-address limit. The counters live in the
+`rate_limit_bucket` table and are removed after ten minutes.
+
 ## Sign-in rate limits
 
 The accounts service limits sign-in, registration and the mail-sending
