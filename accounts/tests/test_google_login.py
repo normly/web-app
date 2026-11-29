@@ -351,7 +351,7 @@ def test_a_verified_google_address_verifies_a_new_account(client, db_session):
 
 
 def test_a_verified_google_address_verifies_an_account_it_links(client, db_session):
-    register_and_sign_in(client, {"email": "verify-link@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "verify-link@example.de", "password": "correct horse stable"})
     assert not _verified(db_session, "verify-link@example.de")
 
     response = _callback(client, db_session, GoogleProfile(
@@ -363,7 +363,7 @@ def test_a_verified_google_address_verifies_an_account_it_links(client, db_sessi
 
 
 def test_a_verified_google_address_in_another_spelling_still_verifies(client, db_session):
-    register_and_sign_in(client, {"email": "verify-case@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "verify-case@example.de", "password": "correct horse stable"})
 
     _callback(client, db_session, GoogleProfile(
         subject_id="verify-case", email="Verify-Case@Example.de", email_verified=True,

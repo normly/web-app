@@ -23,16 +23,16 @@ def test_a_blocked_account_has_no_valid_session(client, db_session):
 
 
 def test_password_login_of_a_blocked_account_is_refused(client, db_session):
-    make_account(db_session, "blocked-pw@example.de", password="correct horse", blocked=True)
+    make_account(db_session, "blocked-pw@example.de", password="correct horse stable", blocked=True)
     response = client.post(
-        "/v1/accounts/login", json={"email": "blocked-pw@example.de", "password": "correct horse"}
+        "/v1/accounts/login", json={"email": "blocked-pw@example.de", "password": "correct horse stable"}
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "account_blocked"
 
 
 def test_a_wrong_password_still_answers_401_for_a_blocked_account(client, db_session):
-    make_account(db_session, "blocked-pw2@example.de", password="correct horse", blocked=True)
+    make_account(db_session, "blocked-pw2@example.de", password="correct horse stable", blocked=True)
     response = client.post(
         "/v1/accounts/login", json={"email": "blocked-pw2@example.de", "password": "wrong"}
     )

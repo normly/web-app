@@ -46,7 +46,7 @@ def test_accept_for_an_unverified_administrator_locks_admins_before_the_account(
 ):
     _, headers = make_admin(db_session)
     unverified_admin = make_account(db_session, "unverified-admin@example.de",
-                                    role=Role.ADMINISTRATOR, password="correct horse")
+                                    role=Role.ADMINISTRATOR, password="correct horse stable")
     client.post("/v1/admin/invitations", headers=headers,
                 json={"email": unverified_admin.email, "role": "user"})
     token = PostgresInvitationRepository(db_session).get_invitation_by_email(
@@ -61,7 +61,7 @@ def test_accept_for_an_unverified_administrator_locks_admins_before_the_account(
 
 
 def test_email_change_confirm_locks_the_account_before_the_token(client, db_session, lock_log):
-    account = make_account(db_session, "mover@example.de", password="correct horse")
+    account = make_account(db_session, "mover@example.de", password="correct horse stable")
     now = datetime.now(timezone.utc)
     PostgresAccountTokenRepository(db_session).create_token(
         account_id=account.id, email="moved@example.de",
@@ -78,7 +78,7 @@ def test_email_change_confirm_locks_the_account_before_the_token(client, db_sess
 
 
 def test_magic_link_confirm_locks_the_account_before_the_token(client, db_session, lock_log):
-    make_account(db_session, "ml-order@example.de", password="correct horse")
+    make_account(db_session, "ml-order@example.de", password="correct horse stable")
     client.post("/v1/accounts/magic-link/request", json={"email": "ml-order@example.de"})
     from tests.test_magic_link import _magic_link_token
 

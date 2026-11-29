@@ -23,7 +23,7 @@ from tests.auth_support import register_and_sign_in
 NOW = datetime(2026, 10, 1, tzinfo=timezone.utc)
 
 
-def _register(client, email="export-target@example.de", password="correct horse"):
+def _register(client, email="export-target@example.de", password="correct horse stable"):
     response = register_and_sign_in(client, {"email": email, "password": password}
     )
     return {"Authorization": f"Bearer {response.json()['session_token']}"}

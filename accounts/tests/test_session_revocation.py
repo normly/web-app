@@ -336,11 +336,11 @@ def test_a_first_password_needs_a_recent_sign_in_too(client, db_session):
     fresh = _passwordless_session(db_session, "fresh-pw@example.de", timedelta(minutes=1))
 
     refused = client.post(
-        "/v1/accounts/password", json={"current_password": None, "new_password": "x secret"},
+        "/v1/accounts/password", json={"current_password": None, "new_password": "x secret phrase"},
         headers=_auth(stale),
     )
     accepted = client.post(
-        "/v1/accounts/password", json={"current_password": None, "new_password": "x secret"},
+        "/v1/accounts/password", json={"current_password": None, "new_password": "x secret phrase"},
         headers=_auth(fresh),
     )
 

@@ -10,11 +10,11 @@ from tests.auth_support import register_and_sign_in
 
 def _change(new_email, **extra):
     # The account's password, which a change request has to repeat.
-    return {"new_email": new_email, "current_password": "correct horse", **extra}
+    return {"new_email": new_email, "current_password": "correct horse stable", **extra}
 
 
 def _register_and_authorize(client, email="owner@example.de"):
-    response = register_and_sign_in(client, {"email": email, "password": "correct horse"}
+    response = register_and_sign_in(client, {"email": email, "password": "correct horse stable"}
     )
     body = response.json()
     return {"Authorization": f"Bearer {body['session_token']}"}
@@ -86,7 +86,7 @@ def test_confirming_the_link_actually_changes_the_email(client, email_sender):
 
 
 def test_requesting_a_change_to_an_already_registered_email_returns_409(client):
-    register_and_sign_in(client, {"email": "taken@example.de", "password": "x"}
+    register_and_sign_in(client, {"email": "taken@example.de", "password": "taken passphrase"}
     )
     headers = _register_and_authorize(client, email="requester@example.de")
 

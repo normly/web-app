@@ -31,25 +31,25 @@ def test_setting_a_password_for_a_passwordless_account_needs_no_current_password
     headers = {"Authorization": f"Bearer {session.session_token}"}
 
     response = client.post(
-        "/v1/accounts/password", json={"current_password": None, "new_password": "new secret"},
+        "/v1/accounts/password", json={"current_password": None, "new_password": "a new secret phrase"},
         headers=headers,
     )
 
     assert response.status_code == 200
     login_check = client.post(
-        "/v1/accounts/login", json={"email": "passwordless@example.de", "password": "new secret"}
+        "/v1/accounts/login", json={"email": "passwordless@example.de", "password": "a new secret phrase"}
     )
     assert login_check.status_code == 200
 
 
 def test_changing_an_existing_password_requires_the_current_one(client):
-    register = register_and_sign_in(client, {"email": "haspassword@example.de", "password": "old secret"}
+    register = register_and_sign_in(client, {"email": "haspassword@example.de", "password": "an old secret phrase"}
     )
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
 
     response = client.post(
         "/v1/accounts/password",
-        json={"current_password": "wrong secret", "new_password": "new secret"},
+        json={"current_password": "wrong secret", "new_password": "a new secret phrase"},
         headers=headers,
     )
 
@@ -57,19 +57,19 @@ def test_changing_an_existing_password_requires_the_current_one(client):
 
 
 def test_changing_an_existing_password_with_the_correct_current_one_succeeds(client):
-    register = register_and_sign_in(client, {"email": "correct@example.de", "password": "old secret"}
+    register = register_and_sign_in(client, {"email": "correct@example.de", "password": "an old secret phrase"}
     )
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
 
     response = client.post(
         "/v1/accounts/password",
-        json={"current_password": "old secret", "new_password": "new secret"},
+        json={"current_password": "an old secret phrase", "new_password": "a new secret phrase"},
         headers=headers,
     )
 
     assert response.status_code == 200
     login_check = client.post(
-        "/v1/accounts/login", json={"email": "correct@example.de", "password": "new secret"}
+        "/v1/accounts/login", json={"email": "correct@example.de", "password": "a new secret phrase"}
     )
     assert login_check.status_code == 200
 
@@ -95,19 +95,19 @@ def test_changing_a_password_via_real_client_is_durable_across_independent_reque
     re-queryable, not merely visible within one shared, possibly-
     uncommitted session (the bug the old delete-account test had).
     """
-    register = register_and_sign_in(real_client, {"email": "real-client-password@example.de", "password": "old secret"},
+    register = register_and_sign_in(real_client, {"email": "real-client-password@example.de", "password": "an old secret phrase"},
     )
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
 
     response = real_client.post(
         "/v1/accounts/password",
-        json={"current_password": "old secret", "new_password": "new secret"},
+        json={"current_password": "an old secret phrase", "new_password": "a new secret phrase"},
         headers=headers,
     )
     assert response.status_code == 200
 
     login_check = real_client.post(
         "/v1/accounts/login",
-        json={"email": "real-client-password@example.de", "password": "new secret"},
+        json={"email": "real-client-password@example.de", "password": "a new secret phrase"},
     )
     assert login_check.status_code == 200

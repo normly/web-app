@@ -140,7 +140,7 @@ def test_password_reset_confirm_rejects_an_already_used_token(client, db_session
 def test_password_reset_confirm_rejects_an_unknown_token(client):
     response = client.post(
         "/v1/accounts/password-reset/confirm",
-        json={"token": "not-a-real-token", "new_password": "irrelevant"},
+        json={"token": "not-a-real-token", "new_password": "irrelevant passphrase"},
     )
 
     assert response.status_code == 400

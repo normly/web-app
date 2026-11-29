@@ -19,7 +19,9 @@ from normly_core.graph.postgres.repositories import (
 from normly_accounts.credentials import end_other_sign_ins, reset_credentials
 from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_email_sender, get_session
+from normly_accounts.errors import PASSWORD_POLICY_RESPONSES
 from normly_accounts.mail_delivery import send_after_response
+from normly_accounts.password_policy import MATCHES_EMAIL, password_problem
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
 from normly_accounts.schemas import PasswordResetConfirmRequest, PasswordResetRequestRequest
@@ -67,7 +69,7 @@ def request_password_reset(
     return {"status": "if_the_account_exists_an_email_was_sent"}
 
 
-@password_reset_router.post("/confirm")
+@password_reset_router.post("/confirm", responses=PASSWORD_POLICY_RESPONSES)
 def confirm_password_reset(
     payload: PasswordResetConfirmRequest, session: Session = Depends(get_session),
 ) -> dict:
@@ -84,6 +86,10 @@ def confirm_password_reset(
         # A link issued before the block must not set a password on a blocked
         # account; refused without consuming it, like the other sign-in paths.
         raise HTTPException(status_code=403, detail="account_blocked")
+    if password_problem(payload.new_password, email=account.email) == MATCHES_EMAIL:
+        # Refused before the link is consumed, so it can be used again with
+        # another password, as after the other policy refusals (REQ-SEC-007).
+        raise HTTPException(status_code=422, detail=MATCHES_EMAIL)
     if tokens.consume_token(payload.token, AccountTokenPurpose.PASSWORD_RESET) is None:
         raise HTTPException(status_code=400, detail="invalid or expired token")
 

@@ -60,7 +60,7 @@ def test_accepting_creates_a_verified_signed_in_publisher(client, db_session):
 
 def test_an_existing_account_gets_the_role_only_on_accept(client, db_session):
     _, headers = make_admin(db_session)
-    existing = make_account(db_session, "colleague@example.de", password="correct horse")
+    existing = make_account(db_session, "colleague@example.de", password="correct horse stable")
     token = _invite(client, headers, db_session, "colleague@example.de", role="administrator")
     accounts = PostgresAccountRepository(db_session)
     assert accounts.get_account_by_id(existing.id).role is Role.USER
@@ -74,8 +74,8 @@ def test_a_matching_address_alone_never_grants_the_role(client, db_session):
     """Someone registers the invited address first; without the link nothing changes."""
     _, headers = make_admin(db_session)
     _invite(client, headers, db_session, "target@vde.example", role="administrator")
-    register_and_sign_in(client, {"email": "target@vde.example", "password": "correct horse"})
-    login = client.post("/v1/accounts/login", json={"email": "target@vde.example", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "target@vde.example", "password": "correct horse stable"})
+    login = client.post("/v1/accounts/login", json={"email": "target@vde.example", "password": "correct horse stable"})
     session = client.get("/v1/accounts/session",
                          headers={"Authorization": f"Bearer {login.json()['session_token']}"}).json()
     assert session["role"] == "user"
@@ -141,9 +141,9 @@ def test_accepting_resets_credentials_and_content_of_an_unverified_account(clien
     _, headers = make_admin(db_session)
     token = _invite(client, headers, db_session, "victim@vde.example", role="administrator",
                     locale="en")
-    register_and_sign_in(client, {"email": "victim@vde.example", "password": "attacker pw"})
+    register_and_sign_in(client, {"email": "victim@vde.example", "password": "attacker passphrase"})
     squatter = client.post("/v1/accounts/login",
-                           json={"email": "victim@vde.example", "password": "attacker pw"})
+                           json={"email": "victim@vde.example", "password": "attacker passphrase"})
     squatter_token = squatter.json()["session_token"]
     assert client.get("/v1/accounts/session", headers=_bearer(squatter_token)).status_code == 200
     squatted = PostgresAccountRepository(db_session).get_account_by_email("victim@vde.example")
@@ -160,7 +160,7 @@ def test_accepting_resets_credentials_and_content_of_an_unverified_account(clien
     assert accepted.status_code == 200
     assert client.get("/v1/accounts/session", headers=_bearer(squatter_token)).status_code == 401
     relogin = client.post("/v1/accounts/login",
-                          json={"email": "victim@vde.example", "password": "attacker pw"})
+                          json={"email": "victim@vde.example", "password": "attacker passphrase"})
     assert relogin.status_code == 401
     fresh = client.get("/v1/accounts/session", headers=_bearer(accepted.json()["session_token"]))
     assert (fresh.status_code, fresh.json()["role"]) == (200, "administrator")
@@ -188,14 +188,14 @@ def test_accepting_resets_credentials_and_content_of_an_unverified_account(clien
 
 def test_accepting_leaves_a_verified_account_untouched(client, db_session):
     _, headers = make_admin(db_session)
-    existing = make_account(db_session, "verified@example.de", password="correct horse")
+    existing = make_account(db_session, "verified@example.de", password="correct horse stable")
     PostgresAccountRepository(db_session).mark_email_verified(existing.id, datetime.now(timezone.utc))
     PostgresAccountRepository(db_session).update_profile_names(
         existing.id, first_name="Vera", last_name="Owner",
     )
     db_session.flush()
     login = client.post("/v1/accounts/login",
-                        json={"email": "verified@example.de", "password": "correct horse"})
+                        json={"email": "verified@example.de", "password": "correct horse stable"})
     old_token = login.json()["session_token"]
     token = _invite(client, headers, db_session, "verified@example.de", role="administrator")
 
@@ -204,7 +204,7 @@ def test_accepting_leaves_a_verified_account_untouched(client, db_session):
     old = client.get("/v1/accounts/session", headers=_bearer(old_token))
     assert (old.status_code, old.json()["role"]) == (200, "administrator")
     assert client.post("/v1/accounts/login",
-                       json={"email": "verified@example.de", "password": "correct horse"}).status_code == 200
+                       json={"email": "verified@example.de", "password": "correct horse stable"}).status_code == 200
     audit = db_session.execute(
         sa.text("SELECT details::text FROM admin_audit_log WHERE action = 'invitation_accepted' "
                 "AND target_account_id = :a"), {"a": existing.id},
