@@ -14,7 +14,7 @@ import pytest
 from starlette.requests import Request
 
 from normly_chat import api_client as api_client_module
-from normly_chat.api_client import ApiClient
+from normly_chat.api_client import ApiClient, ApiRateLimited
 from normly_chat.dependencies import get_api_client
 
 BASE_URL = "http://api.test"
@@ -23,12 +23,18 @@ _OTHER_ANON_ID = "7c1d9e2a-3b4f-4a6c-8d0e-1f2a3b4c5d6e"
 
 
 @pytest.fixture()
-def sent(monkeypatch) -> list[httpx.Request]:
+def api_response() -> dict[str, httpx.Response]:
+    """What the stubbed api/ answers; a test may replace it."""
+    return {"next": httpx.Response(404)}
+
+
+@pytest.fixture()
+def sent(monkeypatch, api_response) -> list[httpx.Request]:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(404)
+        return api_response["next"]
 
     real_client = httpx.Client
 
@@ -125,3 +131,30 @@ def test_the_chat_route_calls_api_with_the_callers_identity(client, sent):
     for request in sent:
         assert request.headers["x-normly-anon-id"] == _ANON_ID
         assert request.headers["x-forwarded-for"] == "1.2.3.4"
+
+
+def test_a_refusal_by_api_raises_with_its_retry_after(sent, api_response):
+    api_response["next"] = httpx.Response(429, headers={"Retry-After": "17"})
+
+    with pytest.raises(ApiRateLimited) as raised:
+        ApiClient(BASE_URL).search_document("DIN", "1", "DE")
+
+    assert raised.value.retry_after == 17
+
+
+def test_a_refusal_by_api_is_a_429_for_the_chat_caller_not_a_503(client, sent, api_response):
+    """
+    api/ counts chat/'s lookups against the caller, so a refusal is the
+    caller's own limit: they get 429 and when to retry, not "unavailable".
+    """
+    api_response["next"] = httpx.Response(429, headers={"Retry-After": "17"})
+
+    response = client.post(
+        "/v1/chat",
+        json={"jurisdiction": "DE", "language": "de", "message": "Ist DIN EN ISO 9001 gültig?"},
+        headers={"X-Normly-Anon-Id": _ANON_ID, "X-Forwarded-For": "1.2.3.4"},
+    )
+
+    assert response.status_code == 429
+    assert response.json() == {"detail": "rate_limited"}
+    assert response.headers["Retry-After"] == "17"

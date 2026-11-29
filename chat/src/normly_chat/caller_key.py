@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from starlette.requests import Request
 
-from normly_core.client_address import client_origin_address, valid_anon_id
+from normly_core.client_address import client_origin_address, limit_address, valid_anon_id
 
 
 def _client_origin_address(request: Request) -> str:
@@ -34,4 +34,6 @@ def anonymous_caller_keys(request: Request) -> tuple[str, str]:
     """(caller key, address key) of an anonymous caller."""
     anon_id, origin = anonymous_caller(request)
     caller_key = f"anon:{anon_id}:{origin}" if anon_id else f"anon:{origin}"
-    return caller_key, f"anon-address:{origin}"
+    # The address key counts IPv6 per /64 prefix, or rotating within one
+    # prefix would buy a fresh address quota each time.
+    return caller_key, f"anon-address:{limit_address(origin)}"

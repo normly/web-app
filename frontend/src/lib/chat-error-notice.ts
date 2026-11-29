@@ -40,6 +40,10 @@ export async function chatErrorNotice(
         : detail.anonymous ? "chat.poolExhaustedAnonymous" : "chat.poolExhausted";
     return interpolate(t(key), { time });
   }
+  // api/'s per-caller limit, reached through chat/: a short wait helps.
+  if (response.status === 429 && detail === "rate_limited") {
+    return t("chat.rateLimited");
+  }
   if (response.status === 400 && detail === "message_too_long") {
     return interpolate(t("chat.messageTooLong"), { max: String(MAX_MESSAGE_CHARS) });
   }

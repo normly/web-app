@@ -41,7 +41,13 @@ _BEARER_PREFIX = "Bearer "
 
 @chat_router.post(
     "", response_model=ChatResponse,
-    responses={429: {"model": BudgetExhaustedResponse, "description": "A cost cap is exhausted."}},
+    responses={429: {
+        "model": BudgetExhaustedResponse,
+        "description": (
+            "A cost cap is exhausted, or api/'s rate limit for this caller is spent "
+            '(then detail is the string "rate_limited" and Retry-After is set).'
+        ),
+    }},
 )
 def chat(
     request: Request, payload: ChatRequest, authorization: str | None = Header(default=None),

@@ -15,6 +15,28 @@ import httpx
 _TIMEOUT_SECONDS = 10.0
 
 
+class ApiRateLimited(httpx.HTTPStatusError):
+    """
+    api/ refused a call because the caller's rate limit is spent. Still an
+    httpx.HTTPError, so a lookup that may fail quietly (a citation label)
+    keeps doing so; an answer that needs the lookup becomes a 429 for the
+    caller (errors.py), not a 503.
+    """
+
+    def __init__(self, response: httpx.Response):
+        super().__init__("api rate limit exceeded", request=response.request, response=response)
+        try:
+            self.retry_after = max(1, int(response.headers.get("retry-after", "")))
+        except ValueError:
+            self.retry_after = 60
+
+
+def _raise_for_status(response: httpx.Response) -> None:
+    if response.status_code == 429:
+        raise ApiRateLimited(response)
+    response.raise_for_status()
+
+
 class ApiClient:
     """
     Thin httpx wrapper over api/'s public HTTP interface -- chat/ never
@@ -55,7 +77,7 @@ class ApiClient:
             )
         if response.status_code == 404:
             return None
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.json()
 
     def get_document(self, document_id: uuid.UUID, jurisdiction: str) -> dict | None:
@@ -66,7 +88,7 @@ class ApiClient:
             )
         if response.status_code == 404:
             return None
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.json()
 
     def get_validity(self, document_id: uuid.UUID, jurisdiction: str) -> dict | None:
@@ -77,7 +99,7 @@ class ApiClient:
             )
         if response.status_code == 404:
             return None
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.json()
 
     def get_edges(self, document_id: uuid.UUID, jurisdiction: str) -> list[dict] | None:
@@ -88,5 +110,5 @@ class ApiClient:
             )
         if response.status_code == 404:
             return None
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.json()
