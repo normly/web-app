@@ -1371,6 +1371,7 @@ offers both with confirmation.
 | `notified_edge`, `notified_retirement`, `rights_notification_baseline` | bookkeeping against duplicate notifications | account reference | until account deletion | account deletion |
 | `chat_session`, `chat_message`, `chat_message_citation` | chat histories with an account | the person's questions and answers | no period; anonymous legacy rows (`account_id` empty) are deleted | person (per history or all); account deletion; cleanup command for legacy data |
 | `rate_limit_bucket` | rate limiting and quota | pseudonymous key from browser ID and client IP address | unchanged (10 minutes) | existing cleanup |
+| `auth_rate_limit_bucket` | limits on sign-in and account mails (REQ-SEC-006) | client IP address; target e-mail address only as an unsalted SHA-256 hash | 2 hours | removed alongside new counts |
 | `deletion_log` | deletion log (see below) | none: only kind, ID, time | 90 days | cleanup command |
 
 The avatar lives in `account` and disappears with the account or on

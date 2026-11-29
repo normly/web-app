@@ -1102,6 +1102,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Acceptance test:** Two sessions of an account exist; after a password change from one of them, the other is refused. An account registered under someone else's address loses its registrant's session and password when the address owner resets the password. An email change confirmed from a stolen session is undone through the link sent to the previous address, which locks out every session.
 
+### REQ-SEC-006 — Limits on sign-in and account mails; no account enumeration
+
+**Statement:** Sign-in, registration and the requests for password-reset, magic-link and verification mails are limited per client address, as observed by the trusted reverse proxy, and per target address. After a configurable number of failed sign-ins for an address within 15 minutes, further attempts for that address are refused with 429 until the window ends, also with the correct password. An address receives at most a configurable number of these mails per hour. Beyond that limit, no mail is sent and the response is unchanged. The limits apply to every address, whether or not an account holds it. Registration answers the same for a new and an existing address and does not sign in; the owner of an existing address receives a notice instead, and signing in follows the verification link. A sign-in for an unknown address or an account without a password costs the same password check as a wrong password. Addresses are stored trimmed and lower-cased and are unique regardless of case. The limits are configured through the environment, and invalid values fail the start.
+
+**Rationale:** Without limits, passwords can be guessed online without end, and any mailbox can be flooded with mails from normly. A response, a limit or a response time that differs between known and unknown addresses tells an attacker which addresses have an account. Two spellings of the same address must not become two accounts.
+
+**Acceptance criteria:** The attempt after the configured number of failed sign-ins answers 429; a mail request beyond the limit sends no mail and answers like one within it; registering an existing address gives the same status and body as a new one, without a session; an address differing only in case is the same account; the counters are kept in the database, so that every replica applies the same ones; the limits are documented in the operations guide.
+
+**Acceptance test:** A series of wrong passwords for one account is followed by a refusal of the correct one; a series of reset requests for one address delivers only the permitted number of mails; two registrations of the same address, one of them in capitals, give identical responses and one account.
+
 ## 3.14 Protected display and offline use
 
 This section defines requirements for the display of licensed full texts. The goal is that content is fully usable within the application — also offline — without this producing copies that can be passed on. The protection works as a deterrent and through traceability, not absolutely; this limitation is deliberate and is to be stated openly towards publishers.
