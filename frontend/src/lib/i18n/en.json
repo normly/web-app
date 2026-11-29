@@ -66,7 +66,7 @@
     "verifyNotYourAccountHint": "You didn't create this account yourself or don't know the password? Choose “Forgot password?” when signing in. A new password ends every previous sign-in.",
     "verifyGoToLoginLink": "Go to sign-in",
     "passwordPolicy": {
-      "hint": "At least 12 and at most 128 characters. A sentence of several words is easy to remember and hard to guess.",
+      "hint": "At least 12 and at most 128 characters, not a common password and not your email address. A sentence of several words is easy to remember and hard to guess.",
       "tooShort": "The password is too short. It needs at least 12 characters.",
       "tooLong": "The password is too long. It may have at most 128 characters.",
       "tooCommon": "This password is too common and easy to guess. Choose a different one.",

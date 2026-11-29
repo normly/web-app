@@ -8,7 +8,8 @@ It follows NIST SP 800-63B. A password has at least 12 and at most 128
 characters and is not on a bundled list of common passwords. It is not one
 character repeated and not the account's own address. There are no
 composition rules. Characters are counted after Unicode NFC normalisation,
-so the same password typed on different keyboards counts the same. The rule
+so a letter typed as one code point or as a base letter plus an accent has
+the same length; the hash is taken over the password as typed. The rule
 applies when a password is set (registration, reset, change), never at
 sign-in: an account from before the rule keeps working until its owner next
 sets a password.
@@ -33,7 +34,7 @@ CODES = frozenset({TOO_SHORT, TOO_LONG, TOO_COMMON, MATCHES_EMAIL})
 
 
 @cache
-def _common_passwords() -> frozenset[str]:
+def load_common_passwords() -> frozenset[str]:
     # Bundled with the package; nothing is looked up at runtime. The file
     # holds the NFC, case-folded form that password_problem compares.
     packed = (
@@ -61,7 +62,7 @@ def password_problem(password: str, *, email: str | None = None) -> str | None:
     if len(normalised) < MIN_LENGTH:
         return TOO_SHORT
     folded = normalised.casefold()
-    if len(set(folded)) == 1 or folded in _common_passwords():
+    if len(set(folded)) == 1 or folded in load_common_passwords():
         return TOO_COMMON
     if email is not None:
         address = email.casefold()

@@ -135,6 +135,22 @@ def test_a_refused_password_leaves_the_reset_link_usable(client, db_session):
     assert accepted.status_code == 200
 
 
+def test_the_own_address_refused_on_reset_leaves_the_link_usable(client, db_session):
+    account = _account(db_session, "own-address@example.de")
+    token = _reset_token(db_session, account)
+
+    refused = client.post(
+        "/v1/accounts/password-reset/confirm",
+        json={"token": token, "new_password": "own-address@example.de"},
+    )
+    accepted = client.post(
+        "/v1/accounts/password-reset/confirm", json={"token": token, "new_password": GOOD_PASSWORD},
+    )
+
+    assert refused.json() == {"detail": "password_matches_email"}
+    assert accepted.status_code == 200
+
+
 def test_a_malformed_request_stays_a_400_even_with_a_weak_password(client):
     response = client.post(
         "/v1/accounts/register", json={"email": "not an address", "password": "a"},
