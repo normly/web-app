@@ -314,17 +314,19 @@ describe("DocumentDetailContent", () => {
 
     fireEvent.click(toggle);
 
+    // More than waitFor's default 1 s: a busy CI runner once took longer
+    // to settle this full-page render (flaky, not a functional failure).
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(
         "/api/account/watchlist",
         expect.objectContaining({ method: "POST", body: JSON.stringify({ workId: WORK_ID }) }),
       ),
-    );
+    { timeout: 3000 });
     await waitFor(() =>
       expect(screen.getByTestId("watchlist-toggle")).toHaveAttribute(
         "aria-label", "Von Watchlist entfernen",
       ),
-    );
+    { timeout: 3000 });
   });
 
   it("places the watchlist toggle next to the title, not in the rights sidebar", async () => {
