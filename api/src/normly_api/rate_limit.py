@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
-from normly_core.client_address import client_origin_address
+from normly_core.client_address import client_origin_address, limit_address, valid_anon_id
 from normly_core.graph.postgres.repositories import PostgresRateLimitRepository
 
 # Anonymous requests/minute per key, applied to every api/ endpoint (not just
@@ -25,6 +25,12 @@ from normly_core.graph.postgres.repositories import PostgresRateLimitRepository
 # is a starting point chosen for headroom, not derived from measured traffic
 # -- revisit once real usage patterns are known.
 _REQUESTS_PER_WINDOW = 300
+
+# The per-address ceiling, as a multiple of the per-caller limit. The anon id
+# is a client cookie, so without it a fresh cookie per request would buy a
+# fresh budget; the factor leaves room for several callers behind one address
+# (NAT), like chat/'s address quota (ADR-029).
+_ADDRESS_LIMIT_FACTOR = 3
 
 # How long a spent bucket is kept. Comfortably longer than the one-minute
 # window it belongs to, so nothing in use is ever removed, but short enough
@@ -45,10 +51,11 @@ def _client_origin_address(request: Request) -> str:
 
 def enforce_rate_limit(request: Request) -> None:
     # X-Normly-Anon-Id is set by the frontend BFF's middleware and forwarded
-    # on every proxied api/ call -- see frontend/src/middleware.ts. Its
-    # absence (a hypothetical direct caller bypassing the frontend) degrades
-    # to origin-address-only limiting rather than rejecting the request.
-    anon_id = request.headers.get("x-normly-anon-id")
+    # on every proxied api/ call -- see frontend/src/middleware.ts -- and by
+    # chat/ on the calls it makes for a caller. Its absence, or a value that
+    # is no UUID, degrades to origin-address-only limiting rather than
+    # rejecting the request.
+    anon_id = valid_anon_id(request.headers.get("x-normly-anon-id"))
     origin = _client_origin_address(request)
     key = f"{anon_id}:{origin}" if anon_id else origin
 
@@ -66,6 +73,14 @@ def enforce_rate_limit(request: Request) -> None:
         allowed = repository.record_and_check(
             key=key, window_start=window_start, limit=_REQUESTS_PER_WINDOW,
         )
+        # Only requests the caller's own limit admits count against the
+        # address, so one caller's refusals spare its neighbours. IPv6 counts
+        # per /64 here, or rotating within one prefix would escape the cap.
+        if allowed:
+            allowed = repository.record_and_check(
+                key=f"address:{limit_address(origin)}", window_start=window_start,
+                limit=_REQUESTS_PER_WINDOW * _ADDRESS_LIMIT_FACTOR,
+            )
         repository.delete_buckets_before(window_start - _BUCKET_RETENTION)
         session.commit()
 

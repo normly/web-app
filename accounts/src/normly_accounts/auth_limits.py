@@ -34,7 +34,6 @@ counters live in PostgreSQL, so every replica sees the same ones.
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
@@ -43,7 +42,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from normly_core.client_address import client_origin_address
+from normly_core.client_address import client_origin_address, limit_address
 from normly_core.graph.domain import canonical_email
 from normly_core.graph.postgres.repositories import PostgresAuthRateLimitRepository
 
@@ -103,20 +102,9 @@ class AuthLimits:
 
 def request_address(request: Request) -> str:
     """The caller's address as a limit key; an IPv6 address by its /64 prefix."""
-    address = client_origin_address(
+    return limit_address(client_origin_address(
         request.headers.get("x-forwarded-for"), request.client.host if request.client else None,
-    )
-    try:
-        parsed = ipaddress.ip_address(address)
-    except ValueError:
-        return address
-    if isinstance(parsed, ipaddress.IPv6Address):
-        if parsed.ipv4_mapped is not None:
-            return str(parsed.ipv4_mapped)
-        # A single connection usually gets a whole /64; per address, it would
-        # have 2^64 fresh budgets.
-        return str(ipaddress.IPv6Network((parsed, 64), strict=False))
-    return str(parsed)
+    ))
 
 
 def _address_key(email: str) -> str:
