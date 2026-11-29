@@ -4,11 +4,10 @@
 
 from __future__ import annotations
 
-import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
 from normly_core.graph.domain import AccountTokenPurpose
@@ -20,12 +19,11 @@ from normly_core.graph.postgres.repositories import (
 
 from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_email_sender, get_session
+from normly_accounts.mail_delivery import send_after_response
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
 from normly_accounts.schemas import RegisterRequest, RegisterResponse
 from normly_accounts.security import generate_token, hash_password
-
-logger = logging.getLogger(__name__)
 
 registration_router = APIRouter(prefix="/v1/accounts", tags=["registration"])
 
@@ -36,21 +34,10 @@ def _public_base_url() -> str:
     return os.environ.get("NORMLY_PUBLIC_BASE_URL", "http://localhost:3000")
 
 
-def _send(email_sender: EmailSender, to: str, mail) -> None:
-    try:
-        email_sender.send(to=to, subject=mail.subject, body=mail.text, html=mail.html)
-    except Exception:
-        # Per the design spec: registration itself must not fail when SMTP
-        # is unreachable -- the account and verification token are already
-        # persisted, delivery is decoupled (no retry mechanism yet, tracked
-        # as an accepted open point). A failure must not show either, or it
-        # would tell a new address from an existing one. Never log the token.
-        logger.exception("registration email delivery failed for %s", to)
-
-
 @registration_router.post("/register", response_model=RegisterResponse)
 def register(
-    payload: RegisterRequest, session: Session = Depends(get_session),
+    payload: RegisterRequest, background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
     email_sender: EmailSender = Depends(get_email_sender),
     limiter: AuthRateLimiter = Depends(get_auth_limiter),
 ) -> RegisterResponse:
@@ -75,7 +62,9 @@ def register(
                 "account_exists", payload.locale, base_url=_public_base_url(),
                 action_url=f"{_public_base_url()}/login",
             )
-            _send(email_sender, existing.email, mail)
+            send_after_response(
+                background_tasks, email_sender, to=existing.email, mail=mail, what="registration",
+            )
         return RegisterResponse()
 
     if not mail_allowed:
@@ -95,5 +84,7 @@ def register(
     # Durable before the response, as on every path here: get_session's own
     # commit only runs after the client already has the answer.
     session.commit()
-    _send(email_sender, account.email, mail)
+    send_after_response(
+        background_tasks, email_sender, to=account.email, mail=mail, what="registration",
+    )
     return RegisterResponse()

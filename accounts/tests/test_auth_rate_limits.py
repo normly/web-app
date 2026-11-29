@@ -13,8 +13,9 @@ from normly_accounts.auth_limits import AuthLimits
 
 _GENEROUS = dict(
     login_attempts_per_address=1000, login_failures_per_account=1000,
+    login_failures_per_account_total=1000,
     registrations_per_address=1000, mail_requests_per_address=1000,
-    mails_per_recipient=1000,
+    mails_per_recipient=1000, mails_per_recipient_total=1000,
 )
 
 
@@ -195,6 +196,8 @@ def test_an_invalid_limit_is_refused_at_start(value):
 
 def test_unset_limits_take_their_defaults():
     assert AuthLimits.from_env({}) == AuthLimits()
+    assert AuthLimits().login_failures_per_account_total > AuthLimits().login_failures_per_account
+    assert AuthLimits().mails_per_recipient_total > AuthLimits().mails_per_recipient
     assert AuthLimits.from_env({"NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT": "5"}).login_failures_per_account == 5
 
 
@@ -226,3 +229,160 @@ def test_counting_needs_no_second_database_connection(db_url, monkeypatch, email
         resend = one_connection.post("/v1/accounts/verify-email/resend", json={"email": email})
 
     assert (login.status_code, reset.status_code, resend.status_code) == (200, 200, 200)
+
+
+def test_failed_logins_from_one_address_do_not_lock_the_owner_out_elsewhere(client):
+    _register(client, "targeted@example.de")
+    _limit(client, login_failures_per_account=3)
+    for i in range(3):
+        _login(client, "targeted@example.de", f"guess{i}", "198.51.100.66")
+
+    attacker = _login(client, "targeted@example.de", "correct horse battery staple", "198.51.100.66")
+    owner = _login(client, "targeted@example.de", "correct horse battery staple", "203.0.113.5")
+
+    assert attacker.status_code == 429
+    assert owner.status_code == 200
+
+
+def test_guessing_spread_over_many_addresses_still_meets_a_ceiling(client):
+    _register(client, "spread@example.de")
+    _limit(client, login_failures_per_account_total=3)
+    for i in range(3):
+        _login(client, "spread@example.de", "guess", f"198.51.100.{i}")
+
+    response = _login(client, "spread@example.de", "correct horse battery staple", "198.51.100.200")
+
+    assert response.status_code == 429
+
+
+def _reset(client, email, address):
+    return client.post(
+        "/v1/accounts/password-reset/request", json={"email": email},
+        headers={"X-Forwarded-For": address},
+    )
+
+
+def test_one_address_cannot_use_up_the_mails_of_a_recipient(client, email_sender, db_session):
+    _account(db_session, "mail-target@example.de")
+    _limit(client, mails_per_recipient=2)
+    for _ in range(3):
+        _reset(client, "mail-target@example.de", "198.51.100.66")
+
+    _reset(client, "mail-target@example.de", "203.0.113.5")
+
+    assert len(email_sender.sent) == 3
+
+
+def test_mails_to_one_recipient_meet_a_ceiling_across_addresses(client, email_sender, db_session):
+    _account(db_session, "mail-ceiling@example.de")
+    _limit(client, mails_per_recipient_total=2)
+
+    responses = [_reset(client, "mail-ceiling@example.de", f"198.51.100.{i}") for i in range(3)]
+
+    assert {r.status_code for r in responses} == {200}
+    assert len(email_sender.sent) == 2
+
+
+def _verification_token(email_sender):
+    import re
+
+    return re.search(r"/verify-email\?token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
+
+
+def test_the_password_on_a_verification_link_cannot_be_guessed_without_end(client, email_sender):
+    _register(client, "verify-guess@example.de")
+    token = _verification_token(email_sender)
+    _limit(client, login_failures_per_account=2)
+
+    guesses = [
+        client.post("/v1/accounts/verify-email", json={"token": token, "password": f"guess{i}"})
+        for i in range(2)
+    ]
+    right = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": token, "password": "correct horse battery staple"},
+    )
+
+    assert [g.status_code for g in guesses] == [401, 401]
+    assert right.status_code == 429
+
+
+def test_a_correct_verification_does_not_count_as_a_failure(client, email_sender):
+    _register(client, "verify-ok@example.de")
+    token = _verification_token(email_sender)
+    _limit(client, login_failures_per_account=1)
+
+    response = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": token, "password": "correct horse battery staple"},
+    )
+
+    assert response.status_code == 200
+
+
+def _order_of_response_and_mail(app, path: str, payload: dict) -> list[str]:
+    """Drives the ASGI app directly: TestClient would wait for background work."""
+    import asyncio
+    import json
+
+    from normly_accounts.dependencies import get_email_sender
+
+    events: list[str] = []
+
+    class _OrderSender:
+        def send(self, **_):
+            events.append("mail")
+
+    app.dependency_overrides[get_email_sender] = lambda: _OrderSender()
+    body = json.dumps(payload).encode()
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+        "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
+        "root_path": "", "headers": [(b"content-type", b"application/json")],
+        "client": ("203.0.113.9", 1234), "server": ("testserver", 80), "state": {},
+    }
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            events.append("response")
+
+    asyncio.run(app(scope, receive, send))
+    return events
+
+
+@pytest.mark.parametrize("path", [
+    "/v1/accounts/password-reset/request", "/v1/accounts/verify-email/resend",
+    "/v1/accounts/magic-link/request", "/v1/accounts/register",
+])
+def test_the_mail_goes_out_after_the_response(client, db_session, path):
+    # Sending only for existing accounts, inside the request, made a known
+    # address answer slower by an SMTP round trip.
+    _account(db_session, "timing@example.de")
+    payload = {"email": "timing@example.de", "password": "correct horse battery staple"}
+
+    assert _order_of_response_and_mail(client.app, path, payload) == ["response", "mail"]
+
+
+def test_one_address_hammering_on_does_not_fill_the_total_for_everyone(client):
+    _register(client, "hammered@example.de")
+    _limit(client, login_failures_per_account=2, login_failures_per_account_total=5)
+    for i in range(10):
+        _login(client, "hammered@example.de", f"guess{i}", "198.51.100.66")
+
+    owner = _login(client, "hammered@example.de", "correct horse battery staple", "203.0.113.5")
+
+    assert owner.status_code == 200
+
+
+def test_one_address_requesting_on_does_not_fill_the_mail_total(client, email_sender, db_session):
+    _account(db_session, "mail-hammered@example.de")
+    _limit(client, mails_per_recipient=1, mails_per_recipient_total=3)
+    for _ in range(10):
+        _reset(client, "mail-hammered@example.de", "198.51.100.66")
+
+    _reset(client, "mail-hammered@example.de", "203.0.113.5")
+
+    assert len(email_sender.sent) == 2

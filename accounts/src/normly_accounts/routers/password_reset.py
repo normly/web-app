@@ -4,11 +4,10 @@
 
 from __future__ import annotations
 
-import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from normly_core.graph.domain import AccountTokenPurpose
@@ -20,12 +19,11 @@ from normly_core.graph.postgres.repositories import (
 from normly_accounts.credentials import end_other_sign_ins, reset_credentials
 from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_email_sender, get_session
+from normly_accounts.mail_delivery import send_after_response
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
 from normly_accounts.schemas import PasswordResetConfirmRequest, PasswordResetRequestRequest
 from normly_accounts.security import generate_token, hash_password
-
-logger = logging.getLogger(__name__)
 
 password_reset_router = APIRouter(prefix="/v1/accounts/password-reset", tags=["password-reset"])
 
@@ -38,7 +36,8 @@ def _public_base_url() -> str:
 
 @password_reset_router.post("/request")
 def request_password_reset(
-    payload: PasswordResetRequestRequest, session: Session = Depends(get_session),
+    payload: PasswordResetRequestRequest, background_tasks: BackgroundTasks,
+    session: Session = Depends(get_session),
     email_sender: EmailSender = Depends(get_email_sender),
     limiter: AuthRateLimiter = Depends(get_auth_limiter),
 ) -> dict:
@@ -59,21 +58,9 @@ def request_password_reset(
             action_url=f"{_public_base_url()}/reset-password?token={token.token}",
             validity=format_duration(_RESET_TOKEN_LIFETIME, payload.locale),
         )
-        try:
-            email_sender.send(
-                to=account.email, subject=mail.subject, body=mail.text, html=mail.html,
-            )
-        except Exception:
-            # Per the design spec: the reset-request call itself must not
-            # fail when SMTP is unreachable -- the token is already
-            # persisted, delivery is decoupled (no retry mechanism yet,
-            # tracked as an accepted open point). Failing loudly here would
-            # also turn this into an account-enumeration side-channel: the
-            # unknown-address branch below never calls send() at all, so a
-            # raised exception here would make known vs. unknown addresses
-            # distinguishable by status code during an SMTP outage. Never
-            # log the token itself.
-            logger.exception("password reset email delivery failed for %s", account.email)
+        send_after_response(
+            background_tasks, email_sender, to=account.email, mail=mail, what="password reset",
+        )
     session.commit()
     # Same response whether or not the account exists -- enumeration
     # protection, same principle as login's generic 401.

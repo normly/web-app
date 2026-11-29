@@ -6,9 +6,13 @@ Limits on the sign-in and mail-sending endpoints (REQ-SEC-006).
 
 Two kinds of key, because each alone can be dodged: an attacker rotates
 addresses to guess one account's password, or rotates target accounts from
-one address. Login therefore counts every attempt per client address and every
-failed attempt per target address; the mail endpoints count requests per
-client address and mails per recipient.
+one address. Login therefore counts every attempt per client address, and
+every failed attempt per target and client address plus, with a much higher
+limit, per target alone; the mail endpoints count requests per client address
+and mails the same way per recipient. Keying the target limits on the client
+address as well means an attacker from one address locks out only that
+address, not the account's owner; the totals still bound guessing and mail
+flooding spread over many addresses.
 
 A target address is keyed whether or not an account holds it, and only by its
 hash: a limit that applied to existing accounts alone would itself reveal
@@ -53,9 +57,11 @@ _RETENTION = timedelta(hours=2)
 _ENV = {
     "login_attempts_per_address": "NORMLY_AUTH_LOGIN_ATTEMPTS_PER_ADDRESS",
     "login_failures_per_account": "NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT",
+    "login_failures_per_account_total": "NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL",
     "registrations_per_address": "NORMLY_AUTH_REGISTRATIONS_PER_ADDRESS_HOURLY",
     "mail_requests_per_address": "NORMLY_AUTH_MAIL_REQUESTS_PER_ADDRESS_HOURLY",
     "mails_per_recipient": "NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY",
+    "mails_per_recipient_total": "NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY",
 }
 
 
@@ -63,13 +69,18 @@ _ENV = {
 class AuthLimits:
     """Starting values, not measured ones (docs/guide/operations.md)."""
 
-    # Login, per 15 minutes.
+    # Login, per 15 minutes. Failures count per target address and client
+    # address, so guessing from one address locks only that address out; the
+    # total per target stops guessing spread over many addresses.
     login_attempts_per_address: int = 30
     login_failures_per_account: int = 10
-    # Per hour.
+    login_failures_per_account_total: int = 100
+    # Per hour. Mails the same way: per recipient and client address, plus a
+    # total per recipient that bounds flooding from many addresses.
     registrations_per_address: int = 10
     mail_requests_per_address: int = 20
     mails_per_recipient: int = 3
+    mails_per_recipient_total: int = 10
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] = os.environ) -> AuthLimits:
@@ -123,16 +134,16 @@ def _too_many() -> HTTPException:
 
 @dataclass(frozen=True)
 class LoginAttempt:
-    """A counted failure, taken back by `succeeded` when the password was right."""
+    """Counted failures, taken back by `succeeded` when the password was right."""
 
     _repository: PostgresAuthRateLimitRepository
-    _key: str
-    _window_start: datetime
+    _buckets: tuple[tuple[str, datetime], ...]
 
     def succeeded(self) -> None:
         # Not committed here: it becomes durable with the new session, so a
         # sign-in that fails after all (a blocked account) still counts.
-        self._repository.release(key=self._key, window_start=self._window_start)
+        for key, window_start in self._buckets:
+            self._repository.release(key=key, window_start=window_start)
 
 
 class AuthRateLimiter:
@@ -156,18 +167,43 @@ class AuthRateLimiter:
         self._session.commit()
         return count, start
 
-    def begin_login(self, email: str) -> LoginAttempt:
-        """Counts a login attempt; 429 when the caller or the target address is over its limit."""
+    def _begin_guess(self, target: str, per_caller: int, total: int) -> LoginAttempt:
         count, _ = self._record(f"login-address:{self._address}", _LOGIN_WINDOW)
         if count > self._limits.login_attempts_per_address:
             raise _too_many()
-        # Counted up front as a failure and taken back on success: atomic, so
+        # Counted up front as failures and taken back on success: atomic, so
         # parallel guesses cannot all pass a check made before any of them failed.
-        key = f"login-failure:{_address_key(email)}"
-        count, start = self._record(key, _LOGIN_WINDOW)
-        if count > self._limits.login_failures_per_account:
+        caller_key = f"login-failure:{target}:{self._address}"
+        count, caller_start = self._record(caller_key, _LOGIN_WINDOW)
+        if count > per_caller:
+            # Not counted towards the total: an address that keeps going after
+            # its own lock must not use up the total for everyone else.
             raise _too_many()
-        return LoginAttempt(self._repository, key, start)
+        total_key = f"login-failure-total:{target}"
+        count, total_start = self._record(total_key, _LOGIN_WINDOW)
+        if count > total:
+            raise _too_many()
+        return LoginAttempt(
+            self._repository, ((caller_key, caller_start), (total_key, total_start)),
+        )
+
+    def begin_login(self, email: str) -> LoginAttempt:
+        """Counts a login attempt; 429 when the caller or the target address is over its limit."""
+        return self._begin_guess(
+            _address_key(email), self._limits.login_failures_per_account,
+            self._limits.login_failures_per_account_total,
+        )
+
+    def begin_verification(self, token: str) -> LoginAttempt:
+        """
+        Counts a password check on a verification link, per link: the link
+        holder must not get unlimited guesses at the registrant's password.
+        """
+        return self._begin_guess(
+            "verify:" + hashlib.sha256(token.encode("utf-8")).hexdigest(),
+            self._limits.login_failures_per_account,
+            self._limits.login_failures_per_account_total,
+        )
 
     def check_registration(self) -> None:
         count, _ = self._record(f"register-address:{self._address}", _HOUR)
@@ -185,8 +221,13 @@ class AuthRateLimiter:
         refused mail is answered like a sent one: the caller sends nothing and
         responds as usual.
         """
-        count, _ = self._record(f"mail-recipient:{_address_key(recipient)}", _HOUR)
-        return count <= self._limits.mails_per_recipient
+        recipient_key = _address_key(recipient)
+        per_caller, _ = self._record(f"mail-recipient:{recipient_key}:{self._address}", _HOUR)
+        if per_caller > self._limits.mails_per_recipient:
+            # Not counted towards the total, as on login.
+            return False
+        total, _ = self._record(f"mail-recipient-total:{recipient_key}", _HOUR)
+        return total <= self._limits.mails_per_recipient_total
 
 
 def get_auth_limiter(request: Request, session: Session = Depends(get_session)) -> AuthRateLimiter:
