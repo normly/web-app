@@ -9,10 +9,11 @@ from normly_core.graph.postgres.repositories import (
     PostgresNotificationRepository,
     PostgresWorkRepository,
 )
+from tests.auth_support import register_and_sign_in
 
 
 def _register_and_authorize(client, email="notifications@example.de"):
-    response = client.post("/v1/accounts/register", json={"email": email, "password": "correct horse"})
+    response = register_and_sign_in(client, {"email": email, "password": "correct horse"})
     body = response.json()
     return body["account"]["id"], {"Authorization": f"Bearer {body['session_token']}"}
 

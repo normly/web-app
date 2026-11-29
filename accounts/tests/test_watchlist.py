@@ -5,10 +5,11 @@ import uuid
 
 from normly_core.graph.domain import WorkCreatedVia
 from normly_core.graph.postgres.repositories import PostgresWorkRepository
+from tests.auth_support import register_and_sign_in
 
 
 def _register_and_authorize(client, email="watchlist@example.de"):
-    response = client.post("/v1/accounts/register", json={"email": email, "password": "correct horse"})
+    response = register_and_sign_in(client, {"email": email, "password": "correct horse"})
     body = response.json()
     return body["session_token"], {"Authorization": f"Bearer {body['session_token']}"}
 

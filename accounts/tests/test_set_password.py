@@ -2,6 +2,7 @@
 # Copyright (C) 2026 normly contributors
 
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
+from tests.auth_support import register_and_sign_in
 
 
 def test_setting_a_password_for_a_passwordless_account_needs_no_current_password(
@@ -42,8 +43,7 @@ def test_setting_a_password_for_a_passwordless_account_needs_no_current_password
 
 
 def test_changing_an_existing_password_requires_the_current_one(client):
-    register = client.post(
-        "/v1/accounts/register", json={"email": "haspassword@example.de", "password": "old secret"}
+    register = register_and_sign_in(client, {"email": "haspassword@example.de", "password": "old secret"}
     )
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
 
@@ -57,8 +57,7 @@ def test_changing_an_existing_password_requires_the_current_one(client):
 
 
 def test_changing_an_existing_password_with_the_correct_current_one_succeeds(client):
-    register = client.post(
-        "/v1/accounts/register", json={"email": "correct@example.de", "password": "old secret"}
+    register = register_and_sign_in(client, {"email": "correct@example.de", "password": "old secret"}
     )
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
 
@@ -96,9 +95,7 @@ def test_changing_a_password_via_real_client_is_durable_across_independent_reque
     re-queryable, not merely visible within one shared, possibly-
     uncommitted session (the bug the old delete-account test had).
     """
-    register = real_client.post(
-        "/v1/accounts/register",
-        json={"email": "real-client-password@example.de", "password": "old secret"},
+    register = register_and_sign_in(real_client, {"email": "real-client-password@example.de", "password": "old secret"},
     )
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
 

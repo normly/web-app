@@ -46,6 +46,16 @@ KINDS: dict[str, dict[str, dict[str, str | None]]] = {
             "note": "Der Link ist {validity} gültig. Du hast dich nicht registriert? "
                     "Dann ignoriere diese Mail.",
         },
+        "account_exists": {
+            "subject": "Du hast bereits ein normly-Konto",
+            "heading": "Konto bereits vorhanden",
+            "paragraph": "Jemand wollte mit dieser E-Mail-Adresse ein Konto anlegen. Es gibt "
+                         "aber schon eines. Melde dich an; falls du dein Passwort nicht mehr "
+                         "weißt, kannst du es auf der Anmeldeseite zurücksetzen.",
+            "button": "Anmelden",
+            "note": "Du warst das nicht? Dann ignoriere diese Mail, an deinem Konto hat "
+                    "sich nichts geändert.",
+        },
         "magic_link": {
             "subject": "Dein Anmeldelink für normly",
             "heading": "Bei normly anmelden",
@@ -156,6 +166,16 @@ KINDS: dict[str, dict[str, dict[str, str | None]]] = {
             "button": "Confirm email",
             "note": "The link is valid for {validity}. You did not sign up? "
                     "Then ignore this email.",
+        },
+        "account_exists": {
+            "subject": "You already have a normly account",
+            "heading": "Account already exists",
+            "paragraph": "Someone tried to create an account with this email address, but "
+                         "one already exists. Sign in; if you no longer know your password, "
+                         "you can reset it on the sign-in page.",
+            "button": "Sign in",
+            "note": "This was not you? Then ignore this email; nothing has changed in your "
+                    "account.",
         },
         "magic_link": {
             "subject": "Your sign-in link for normly",

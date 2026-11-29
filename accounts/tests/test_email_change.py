@@ -5,6 +5,7 @@
 import re
 
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
+from tests.auth_support import register_and_sign_in
 
 
 def _change(new_email, **extra):
@@ -13,8 +14,7 @@ def _change(new_email, **extra):
 
 
 def _register_and_authorize(client, email="owner@example.de"):
-    response = client.post(
-        "/v1/accounts/register", json={"email": email, "password": "correct horse"}
+    response = register_and_sign_in(client, {"email": email, "password": "correct horse"}
     )
     body = response.json()
     return {"Authorization": f"Bearer {body['session_token']}"}
@@ -86,8 +86,7 @@ def test_confirming_the_link_actually_changes_the_email(client, email_sender):
 
 
 def test_requesting_a_change_to_an_already_registered_email_returns_409(client):
-    client.post(
-        "/v1/accounts/register", json={"email": "taken@example.de", "password": "x"}
+    register_and_sign_in(client, {"email": "taken@example.de", "password": "x"}
     )
     headers = _register_and_authorize(client, email="requester@example.de")
 

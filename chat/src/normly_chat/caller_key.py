@@ -3,9 +3,9 @@
 
 """
 The quota keys of an anonymous caller. Same derivation as api/'s rate
-limiter (api/src/normly_api/rate_limit.py), duplicated because chat/ does
-not depend on api/: X-Normly-Anon-Id from the frontend BFF plus the
-rightmost X-Forwarded-For entry, the one our own reverse proxy appended.
+limiter (api/src/normly_api/rate_limit.py): X-Normly-Anon-Id from the
+frontend BFF plus the rightmost X-Forwarded-For entry, the one our own
+reverse proxy appended (normly_core.client_address).
 
 The anon id is a client cookie, so a second key per address alone bounds
 what rotating it can gain (ADR-029).
@@ -17,12 +17,13 @@ import uuid
 
 from starlette.requests import Request
 
+from normly_core.client_address import client_origin_address
+
 
 def _client_origin_address(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.client.host if request.client else "unknown"
+    return client_origin_address(
+        request.headers.get("x-forwarded-for"), request.client.host if request.client else None,
+    )
 
 
 def _valid_anon_id(value: str | None) -> str | None:

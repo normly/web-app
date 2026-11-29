@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from normly_core.graph.domain import (
+    canonical_email,
     AccountInvitation,
     AdminAction,
     AdminAuditEntry,
@@ -93,6 +94,7 @@ from normly_core.graph.domain import (
     WorkStructureEntry,
 )
 from normly_core.graph.postgres.orm import (
+    AuthRateLimitBucketORM,
     LlmBudgetAlertORM,
     LlmQuestionCountORM,
     LlmTokenUsageORM,
@@ -2193,7 +2195,10 @@ class PostgresAccountRepository(AccountRepository):
     def create_account(
         self, *, email: str, password_hash: str | None, locale: str = "de"
     ) -> Account:
-        orm = AccountORM(id=uuid.uuid4(), email=email, password_hash=password_hash, locale=locale)
+        orm = AccountORM(
+            id=uuid.uuid4(), email=canonical_email(email), password_hash=password_hash,
+            locale=locale,
+        )
         try:
             with self._session.begin_nested():
                 self._session.add(orm)
@@ -2208,7 +2213,10 @@ class PostgresAccountRepository(AccountRepository):
 
     def get_account_by_email(self, email: str) -> Account | None:
         orm = self._session.execute(
-            select(AccountORM).where(AccountORM.email == email)
+            # lower(email), not email: matches uq_account_email_lower, so the
+            # lookup uses that index and still finds a row a writer stored in
+            # another spelling.
+            select(AccountORM).where(sa.func.lower(AccountORM.email) == canonical_email(email))
         ).scalar_one_or_none()
         return _account_to_domain(orm) if orm else None
 
@@ -2256,7 +2264,7 @@ class PostgresAccountRepository(AccountRepository):
                 self._session.execute(
                     sa.update(AccountORM)
                     .where(AccountORM.id == account_id)
-                    .values(email=new_email)
+                    .values(email=canonical_email(new_email))
                 )
                 self._session.flush()
         except IntegrityError as exc:
@@ -3033,7 +3041,8 @@ class PostgresAccountTokenRepository(AccountTokenRepository):
                 f"got account_id={account_id!r} and email={email!r}"
             )
         orm = AccountTokenORM(
-            id=uuid.uuid4(), account_id=account_id, email=email, purpose=purpose,
+            id=uuid.uuid4(), account_id=account_id,
+            email=canonical_email(email) if email is not None else None, purpose=purpose,
             token=token, created_at=created_at, expires_at=expires_at, used_at=None,
         )
         self._session.add(orm)
@@ -3353,6 +3362,56 @@ class PostgresRateLimitRepository(RateLimitRepository):
         # scheduled job.
         self._session.execute(
             sa.delete(RateLimitBucketORM).where(RateLimitBucketORM.window_start < cutoff)
+        )
+        self._session.flush()
+
+
+class PostgresAuthRateLimitRepository:
+    """
+    Attempt counters for the sign-in and mail-sending endpoints (REQ-SEC-006).
+    Flushes, never commits: the caller commits in a session of its own, so a
+    count survives a request that ends in an error.
+    """
+
+    def __init__(self, session: Session):
+        self._session = session
+
+    def record(self, *, key: str, window_start: datetime) -> int:
+        """Counts one attempt and returns the window's count including it."""
+        # Atomic under concurrent requests for the same key, unlike a
+        # read-then-write from Python: parallel guesses cannot slip past a
+        # limit by all reading the same old count.
+        stmt = (
+            pg_insert(AuthRateLimitBucketORM)
+            .values(key=key, window_start=window_start, attempt_count=1)
+            .on_conflict_do_update(
+                index_elements=["key", "window_start"],
+                set_={"attempt_count": AuthRateLimitBucketORM.attempt_count + 1},
+            )
+            .returning(AuthRateLimitBucketORM.attempt_count)
+        )
+        count = self._session.execute(stmt).scalar_one()
+        self._session.flush()
+        return count
+
+    def release(self, *, key: str, window_start: datetime) -> None:
+        """Takes back one attempt counted by `record`, e.g. a login that succeeded."""
+        self._session.execute(
+            sa.update(AuthRateLimitBucketORM)
+            .where(
+                AuthRateLimitBucketORM.key == key,
+                AuthRateLimitBucketORM.window_start == window_start,
+                AuthRateLimitBucketORM.attempt_count > 0,
+            )
+            .values(attempt_count=AuthRateLimitBucketORM.attempt_count - 1)
+        )
+        self._session.flush()
+
+    def delete_buckets_before(self, cutoff: datetime) -> None:
+        # Bounds the table, and with it how long a caller address in a key is
+        # kept. Run opportunistically alongside record, like rate_limit_bucket.
+        self._session.execute(
+            sa.delete(AuthRateLimitBucketORM).where(AuthRateLimitBucketORM.window_start < cutoff)
         )
         self._session.flush()
 

@@ -16,7 +16,7 @@ from normly_core.notifications.mail import (
 from normly_core.notifications.mail.texts import COMMON
 
 KINDS = [
-    "verification", "magic_link", "password_reset", "email_change",
+    "verification", "account_exists", "magic_link", "password_reset", "email_change",
     "watch_new_edition", "watch_national_adoption", "watch_rights_change",
     "watch_no_longer_available", "deletion_warning",
 ]

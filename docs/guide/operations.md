@@ -403,11 +403,74 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
         print(pool, r.pool_totals(pool=pool, day=date.today()))"
 ```
 
+## Sign-in rate limits
+
+The accounts service limits sign-in, registration and the mail-sending
+requests (password reset, magic link, verification resend) per client address
+and per target address (REQ-SEC-006). The client address is the rightmost
+`X-Forwarded-For` entry, as in `api` and `chat`. This is only safe while the
+accounts service is reachable through the reverse proxy alone; the Compose
+file publishes no port for it.
+
+| Variable | Meaning | Starting default |
+|---|---|---|
+| `NORMLY_AUTH_LOGIN_ATTEMPTS_PER_ADDRESS` | Sign-in attempts per client address, per 15 minutes | 30 |
+| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT` | Failed sign-ins per target address and client address, per 15 minutes | 10 |
+| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL` | Failed sign-ins per target address from all client addresses, per 15 minutes | 100 |
+| `NORMLY_AUTH_REGISTRATIONS_PER_ADDRESS_HOURLY` | Registrations per client address, per hour | 10 |
+| `NORMLY_AUTH_MAIL_REQUESTS_PER_ADDRESS_HOURLY` | Mail requests per client address, per hour | 20 |
+| `NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY` | Account mails per recipient and client address, per hour, across all mail kinds | 3 |
+| `NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY` | Account mails per recipient from all client addresses, per hour | 10 |
+
+The defaults are starting points, not measured values. Invalid values fail
+the start of the accounts service. Windows are fixed (aligned to the quarter
+hour and the hour), not sliding.
+
+A limit per client address answers 429; IPv6 callers are counted per /64
+prefix. Once a client address has too many failed sign-ins for a target
+address, every sign-in for that target from that client address answers 429
+until the window ends, even with the right password. The owner signing in
+from elsewhere is not affected. Only the total, counted over all client
+addresses, locks the target for everyone; an address that keeps trying after
+its own lock does not add to it. The password check on a verification link
+is limited the same way, per link. A mail beyond a recipient limit is not
+sent, and the response does not change. Account mails are sent after the
+response, so its timing does not reveal whether an account exists.
+
+Locking out an owner therefore takes many client addresses: enough to reach
+`NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL` or
+`NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY`. Google sign-in stays
+available. If an account is targeted this way, block the attacking addresses
+at the proxy or raise the totals.
+
+Many users behind one address (a company network) share the per-address
+limits; raise them if they hit the limits during normal use.
+
+The counters live in the `auth_rate_limit_bucket` table and are removed
+after two hours. Target addresses appear there only as a hash.
+
+### Accounts sharing an address
+
+Since migration `0044`, account addresses are stored trimmed and lower-cased
+and are unique regardless of case. If two existing accounts differ only in
+the case of their address, the migration stops and lists their account IDs
+in groups, and the services of the new release do not start, since they wait
+for the migration. They cannot be merged
+automatically, because they may belong to different people. Resolve each
+group by hand, then run the deployment again:
+
+1. Look at the accounts of a group (`SELECT id, email, email_verified_at,
+   created_at FROM account WHERE id IN (...)`) and, if needed, contact the
+   owner.
+2. Keep one account, usually the verified one. Remove the others in the
+   administration area after the owner agrees, or give each a unique address
+   with `UPDATE account SET email = ... WHERE id = ...`.
+
 ## Backups
 
 `normly-backup` dumps **only the user-data tables** (`python -m
 normly_core.exchange tables user` lists them): accounts, chats, watchlists,
-notifications, rate-limit buckets, the LLM cost-cap counters
+notifications, rate-limit buckets (including the sign-in counters), the LLM cost-cap counters
 (`llm_token_usage`, `llm_question_count`, `llm_budget_alert`), and the
 deletion log. The knowledge base is not backed up; it is
 reproduced from its dump version. The only knowledge-base rows a backup adds

@@ -386,6 +386,15 @@ class DocumentRepository(Protocol):
         ...
 
 
+def canonical_email(email: str) -> str:
+    """
+    The one spelling an account address is stored and compared in: trimmed and
+    lower-cased. Mail providers treat the local part case-insensitively in
+    practice, so `A@x.org` and `a@x.org` are one person and must be one account.
+    """
+    return email.strip().lower()
+
+
 class RateLimitRepository(Protocol):
     """
     A generic, jurisdiction-independent request counter used to enforce

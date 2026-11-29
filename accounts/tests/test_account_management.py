@@ -14,11 +14,11 @@ from normly_core.graph.postgres.repositories import (
 )
 
 from tests.admin_support import make_admin
+from tests.auth_support import register_and_sign_in
 
 
 def _register(client, email="delete-target@example.de", password="correct horse"):
-    response = client.post(
-        "/v1/accounts/register", json={"email": email, "password": password}
+    response = register_and_sign_in(client, {"email": email, "password": password}
     )
     body = response.json()
     return {"Authorization": f"Bearer {body['session_token']}"}

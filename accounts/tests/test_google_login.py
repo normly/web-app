@@ -12,6 +12,7 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountRepository,
     PostgresOAuthStateRepository,
 )
+from tests.auth_support import register_and_sign_in
 
 
 class _FakeGoogleOAuthClient:
@@ -72,9 +73,7 @@ def test_google_callback_creates_a_new_account_for_an_unseen_subject(client, db_
 
 
 def test_google_callback_links_to_an_existing_email_password_account(client, db_session):
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "linkme@example.de", "password": "correct horse battery staple"},
+    register_and_sign_in(client, {"email": "linkme@example.de", "password": "correct horse battery staple"},
     )
     _override_google_client(
         client.app, GoogleProfile(
@@ -127,9 +126,7 @@ def test_google_callback_refuses_to_link_an_unverified_email_to_an_existing_acco
     whoever controls that Google identity a full session on the victim's
     existing password account.
     """
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "victim@example.de", "password": "correct horse battery staple"},
+    register_and_sign_in(client, {"email": "victim@example.de", "password": "correct horse battery staple"},
     )
     _override_google_client(
         client.app, GoogleProfile(
@@ -354,8 +351,7 @@ def test_a_verified_google_address_verifies_a_new_account(client, db_session):
 
 
 def test_a_verified_google_address_verifies_an_account_it_links(client, db_session):
-    client.post("/v1/accounts/register",
-                json={"email": "verify-link@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "verify-link@example.de", "password": "correct horse"})
     assert not _verified(db_session, "verify-link@example.de")
 
     response = _callback(client, db_session, GoogleProfile(
@@ -364,6 +360,16 @@ def test_a_verified_google_address_verifies_an_account_it_links(client, db_sessi
 
     assert response.json()["account"]["email_verified"] is True
     assert _verified(db_session, "verify-link@example.de")
+
+
+def test_a_verified_google_address_in_another_spelling_still_verifies(client, db_session):
+    register_and_sign_in(client, {"email": "verify-case@example.de", "password": "correct horse"})
+
+    _callback(client, db_session, GoogleProfile(
+        subject_id="verify-case", email="Verify-Case@Example.de", email_verified=True,
+    ), "verify-case")
+
+    assert _verified(db_session, "verify-case@example.de")
 
 
 def test_a_verified_google_address_verifies_an_already_linked_account(client, db_session):

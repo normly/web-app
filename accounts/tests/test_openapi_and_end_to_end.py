@@ -2,6 +2,7 @@
 # Copyright (C) 2026 normly contributors
 
 from normly_accounts.google_oauth import GoogleProfile
+from tests.auth_support import register_and_sign_in
 
 
 def test_openapi_schema_documents_every_v1_endpoint(client):
@@ -76,9 +77,7 @@ def test_full_email_password_lifecycle(client, db_session):
     from normly_core.graph.postgres.orm import AccountTokenORM
     from normly_core.graph.postgres.repositories import PostgresAccountRepository
 
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "capstone@example.de", "password": "first password here"},
+    register = register_and_sign_in(client, {"email": "capstone@example.de", "password": "first password here"},
     )
     assert register.status_code == 200
     token = register.json()["session_token"]

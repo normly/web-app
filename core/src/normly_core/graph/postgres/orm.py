@@ -495,9 +495,14 @@ class AccountORM(Base):
     )
 
     __table_args__ = (
-        sa.UniqueConstraint("email", name="uq_account_email"),
         sa.CheckConstraint("locale IN ('de', 'en')", name="ck_account_locale"),
     )
+
+
+# On lower(email), not email: one address in two spellings is still one
+# account. Addresses are stored canonical (domain.canonical_email); the index
+# also catches any writer that forgets to (migration 0044).
+sa.Index("uq_account_email_lower", sa.func.lower(AccountORM.email), unique=True)
 
 
 class AccountSessionORM(Base):
@@ -928,6 +933,27 @@ class RateLimitBucketORM(Base):
     # window_start and runs on every request; without this index that
     # filter forces a full table scan each time.
     __table_args__ = (sa.Index("ix_rate_limit_bucket_window_start", "window_start"),)
+
+
+class AuthRateLimitBucketORM(Base):
+    """
+    Attempt counters of the sign-in and mail-sending endpoints (REQ-SEC-006).
+    Separate from rate_limit_bucket: that table's retention cleanup assumes
+    one-minute windows and would delete these hour-long ones mid-window. Keys
+    name an address only by its hash, never in clear.
+    """
+
+    __tablename__ = "auth_rate_limit_bucket"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), primary_key=True
+    )
+    attempt_count: Mapped[int] = mapped_column(default=0)
+
+    __table_args__ = (
+        sa.Index("ix_auth_rate_limit_bucket_window_start", "window_start"),
+    )
 
 
 class KnowledgeBaseImportORM(Base):

@@ -24,6 +24,7 @@ from normly_core.graph.postgres.repositories import (
 import normly_accounts.routers.login as login_module
 from normly_accounts.security import verify_password
 from tests.admin_support import auth_headers, make_account, make_admin
+from tests.auth_support import register_and_sign_in
 
 
 def _sessions_deleted_before_extend(monkeypatch, db_session, account_id):
@@ -123,7 +124,7 @@ def _commit_accept_reset_while_request_waits(migrated_engine, account_id, call):
 
 def _committed_account(real_client, password: str):
     email = f"race-{uuid.uuid4().hex}@example.de"
-    registered = real_client.post("/v1/accounts/register", json={"email": email, "password": password})
+    registered = register_and_sign_in(real_client, {"email": email, "password": password})
     body = registered.json()
     return email, uuid.UUID(body["account"]["id"]), body["session_token"]
 

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 normly contributors
 
 import { test, expect } from "@playwright/test";
+import { signInAfterRegistering } from "./sign-in";
 
 test.describe("AI answer limits", () => {
   test("a spent quota shows the sign-in notice in the chat", async ({ page }) => {
@@ -29,10 +30,11 @@ test.describe("AI answer limits", () => {
     await page.getByRole("link", { name: "Registrieren" }).click();
     // See the same-labels race-condition note in chat-and-history.spec.ts.
     await expect(page).toHaveURL("http://localhost:3000/signup");
-    await page.getByLabel("E-Mail-Adresse").fill(`e2e-usage-${Date.now()}@example.de`);
+    const email = `e2e-usage-${Date.now()}@example.de`;
+    await page.getByLabel("E-Mail-Adresse").fill(email);
     await page.getByLabel("Passwort").fill("correct horse battery staple");
     await page.getByRole("button", { name: "Konto erstellen" }).click();
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await signInAfterRegistering(page, email);
 
     // Open the profile the same way account-management.spec.ts does.
     await page.getByRole("button", { name: /.+@.+/ }).click();

@@ -5,10 +5,11 @@
 import re
 
 from fastapi.testclient import TestClient
+from tests.auth_support import register_and_sign_in
 
 
 def _register(client, email, password):
-    return client.post("/v1/accounts/register", json={"email": email, "password": password})
+    return register_and_sign_in(client, {"email": email, "password": password})
 
 
 class _RaisingEmailSender:
@@ -149,7 +150,6 @@ def test_password_reset_request_still_succeeds_when_email_delivery_fails(client,
     # The account must already exist so the request hits the send() call at
     # all -- register it through the normal client first.
     _register(client, "outage@example.de", "correct horse battery staple")
-
     from normly_accounts.dependencies import get_email_sender, get_session
     from normly_accounts.main import create_app
 
@@ -178,7 +178,6 @@ def test_password_reset_request_is_indistinguishable_for_known_vs_unknown_addres
     # all) -- otherwise the status code alone reveals which emails are
     # registered.
     _register(client, "outage2@example.de", "correct horse battery staple")
-
     from normly_accounts.dependencies import get_email_sender, get_session
     from normly_accounts.main import create_app
 
@@ -199,9 +198,7 @@ def test_password_reset_request_is_indistinguishable_for_known_vs_unknown_addres
 
 
 def test_password_reset_mails_in_the_request_language(client, email_sender):
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "reset-en@example.de", "password": "correct horse battery staple"},
+    register_and_sign_in(client, {"email": "reset-en@example.de", "password": "correct horse battery staple"},
     )
     email_sender.sent.clear()
 

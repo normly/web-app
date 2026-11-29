@@ -18,13 +18,13 @@ from normly_core.graph.postgres.repositories import (
     PostgresNotificationRepository, PostgresSegmentRepository, PostgresSourceRepository,
     PostgresWatchlistRepository, PostgresWorkRepository,
 )
+from tests.auth_support import register_and_sign_in
 
 NOW = datetime(2026, 10, 1, tzinfo=timezone.utc)
 
 
 def _register(client, email="export-target@example.de", password="correct horse"):
-    response = client.post(
-        "/v1/accounts/register", json={"email": email, "password": password}
+    response = register_and_sign_in(client, {"email": email, "password": password}
     )
     return {"Authorization": f"Bearer {response.json()['session_token']}"}
 

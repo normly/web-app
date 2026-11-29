@@ -5,21 +5,37 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import AfterValidator, BaseModel, BeforeValidator, EmailStr
+
+from normly_core.graph.domain import canonical_email
 
 Locale = Literal["de", "en"]
 
+# An address as typed, in the one spelling accounts are stored and compared in
+# (trimmed, lower-cased): `A@x.org` and `a@x.org` are one account.
+CanonicalEmail = Annotated[
+    EmailStr,
+    BeforeValidator(lambda value: value.strip() if isinstance(value, str) else value),
+    AfterValidator(canonical_email),
+]
+
 
 class RegisterRequest(BaseModel):
-    email: EmailStr
+    email: CanonicalEmail
     password: str
     locale: Locale = "de"
 
 
+class RegisterResponse(BaseModel):
+    # The same for a new and an existing address (REQ-SEC-006): the session
+    # comes with the verification link, not with the registration.
+    status: Literal["check_your_email"] = "check_your_email"
+
+
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: CanonicalEmail
     password: str
 
 
@@ -52,7 +68,7 @@ class SessionResponse(BaseModel):
 
 
 class PasswordResetRequestRequest(BaseModel):
-    email: EmailStr
+    email: CanonicalEmail
     locale: Locale = "de"
 
 
@@ -64,7 +80,7 @@ class VerifyEmailRequest(BaseModel):
 
 
 class VerifyEmailResendRequest(BaseModel):
-    email: EmailStr
+    email: CanonicalEmail
     locale: Locale = "de"
 
 
@@ -74,7 +90,7 @@ class PasswordResetConfirmRequest(BaseModel):
 
 
 class EmailChangeRequest(BaseModel):
-    new_email: EmailStr
+    new_email: CanonicalEmail
     # Required when the account has a password (REQ-SEC-005).
     current_password: str | None = None
     locale: Locale = "de"
@@ -85,7 +101,7 @@ class EmailRevertRequest(BaseModel):
 
 
 class MagicLinkRequestRequest(BaseModel):
-    email: EmailStr
+    email: CanonicalEmail
     locale: Locale = "de"
 
 

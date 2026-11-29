@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from sqlalchemy import create_engine
 
 from normly_core.notifications.email import RecordingEmailSender, SmtpEmailSender
+from normly_accounts.auth_limits import AuthLimits
 from normly_accounts.errors import COMMON_ERROR_RESPONSES, register_exception_handlers
 from normly_accounts.routers.admin_accounts import admin_accounts_router
 from normly_accounts.routers.admin_users import admin_users_router
@@ -72,6 +73,8 @@ def create_app() -> FastAPI:
         },
         lifespan=lifespan,
     )
+    # Read here, not in the lifespan: an invalid limit fails the start.
+    app.state.auth_limits = AuthLimits.from_env()
     register_exception_handlers(app)
     # Passing the shared responses to every router is what puts the app-wide
     # 400/503 handlers into the OpenAPI schema; without it a client generator

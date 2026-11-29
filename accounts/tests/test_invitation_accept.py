@@ -25,6 +25,7 @@ from normly_core.graph.postgres.repositories import (
 )
 
 from tests.admin_support import make_account, make_admin, make_publisher
+from tests.auth_support import register_and_sign_in
 
 
 def _invite(client, headers, db_session, email, **extra):
@@ -73,7 +74,7 @@ def test_a_matching_address_alone_never_grants_the_role(client, db_session):
     """Someone registers the invited address first; without the link nothing changes."""
     _, headers = make_admin(db_session)
     _invite(client, headers, db_session, "target@vde.example", role="administrator")
-    client.post("/v1/accounts/register", json={"email": "target@vde.example", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "target@vde.example", "password": "correct horse"})
     login = client.post("/v1/accounts/login", json={"email": "target@vde.example", "password": "correct horse"})
     session = client.get("/v1/accounts/session",
                          headers={"Authorization": f"Bearer {login.json()['session_token']}"}).json()
@@ -140,7 +141,7 @@ def test_accepting_resets_credentials_and_content_of_an_unverified_account(clien
     _, headers = make_admin(db_session)
     token = _invite(client, headers, db_session, "victim@vde.example", role="administrator",
                     locale="en")
-    client.post("/v1/accounts/register", json={"email": "victim@vde.example", "password": "attacker pw"})
+    register_and_sign_in(client, {"email": "victim@vde.example", "password": "attacker pw"})
     squatter = client.post("/v1/accounts/login",
                            json={"email": "victim@vde.example", "password": "attacker pw"})
     squatter_token = squatter.json()["session_token"]
