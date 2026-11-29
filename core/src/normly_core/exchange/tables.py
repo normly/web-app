@@ -52,6 +52,7 @@ USER_TABLES: tuple[str, ...] = (
     "chat_message",
     "chat_message_citation",
     "rate_limit_bucket",
+    "auth_rate_limit_bucket",
     "llm_token_usage",
     "llm_question_count",
     "llm_budget_alert",
