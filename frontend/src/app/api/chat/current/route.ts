@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { rateLimitHeaders } from "@/lib/rate-limit-headers";
 import { readSessionCookies } from "@/lib/session-cookies";
 
 // The chat cookie is httpOnly, so the page cannot tell which session is
@@ -14,14 +15,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return new NextResponse(null, { status: 204 });
   }
   try {
-    return await restoreCurrent(chatSessionToken, accountSessionToken);
+    return await restoreCurrent(chatSessionToken, accountSessionToken, rateLimitHeaders(request));
   } catch {
     return new NextResponse(null, { status: 204 });
   }
 }
 
-async function restoreCurrent(chatSessionToken: string, accountSessionToken: string): Promise<NextResponse> {
-  const headers = { Authorization: `Bearer ${accountSessionToken}` };
+async function restoreCurrent(
+  chatSessionToken: string,
+  accountSessionToken: string,
+  callerHeaders: Record<string, string>,
+): Promise<NextResponse> {
+  // The caller's rate-limit identity: loading the messages resolves citation
+  // labels through api/, counted against this caller.
+  const headers = { Authorization: `Bearer ${accountSessionToken}`, ...callerHeaders };
   const listResponse = await fetch(`${getBackendUrls().chat}/v1/chat/sessions`, { headers });
   if (!listResponse.ok) {
     return new NextResponse(null, { status: 204 });
