@@ -8,6 +8,9 @@ import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
+import type { TranslationKey } from "@/lib/i18n/dictionary-keys";
+import { passwordRefusalMessage } from "@/lib/password-policy";
+import { NewPasswordInput } from "@/components/auth/new-password-input";
 
 export function PasswordSection() {
   const { t } = useTranslation();
@@ -16,11 +19,13 @@ export function PasswordSection() {
   const [status, setStatus] = React.useState<"idle" | "success" | "reauthRequired" | "error">(
     "idle",
   );
+  const [refusal, setRefusal] = React.useState<TranslationKey | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setIsSubmitting(true);
+    setRefusal(null);
     try {
       const response = await fetch("/api/account/password", {
         method: "POST",
@@ -33,6 +38,12 @@ export function PasswordSection() {
         setStatus("success");
         setCurrentPassword("");
         setNewPassword("");
+        return;
+      }
+      const message = await passwordRefusalMessage(response.clone());
+      if (message !== null) {
+        setRefusal(message);
+        setStatus("idle");
         return;
       }
       // An account without a password sets one only after a fresh sign-in.
@@ -54,13 +65,10 @@ export function PasswordSection() {
             onChange={(event) => setCurrentPassword(event.target.value)}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("account.newPasswordLabel")}
-          <Input
-            type="password" value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)} required
-          />
-        </label>
+        <NewPasswordInput
+          label={t("account.newPasswordLabel")} value={newPassword} onChange={setNewPassword}
+          refusal={refusal}
+        />
         {status === "success" && (
           <p className="text-sm">{t("account.passwordChangedMessage")}</p>
         )}

@@ -64,7 +64,14 @@
     "verifyPasswordIncorrect": "Das Passwort ist falsch.",
     "verifyButton": "Adresse bestätigen",
     "verifyNotYourAccountHint": "Du hast dieses Konto nicht selbst angelegt oder kennst das Passwort nicht? Wähle bei der Anmeldung „Passwort vergessen?“. Mit dem neuen Passwort enden alle bisherigen Anmeldungen.",
-    "verifyGoToLoginLink": "Zur Anmeldung"
+    "verifyGoToLoginLink": "Zur Anmeldung",
+    "passwordPolicy": {
+      "hint": "Mindestens 12 und höchstens 128 Zeichen. Ein Satz aus mehreren Wörtern ist leicht zu merken und schwer zu erraten.",
+      "tooShort": "Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.",
+      "tooLong": "Das Passwort ist zu lang. Es darf höchstens 128 Zeichen haben.",
+      "tooCommon": "Dieses Passwort ist zu verbreitet und leicht zu erraten. Wähle ein anderes.",
+      "matchesEmail": "Das Passwort darf nicht deine E-Mail-Adresse sein."
+    }
   },
   "history": {
     "empty": "Noch keine Chats vorhanden.",

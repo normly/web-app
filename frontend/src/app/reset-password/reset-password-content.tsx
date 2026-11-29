@@ -7,9 +7,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
+import type { TranslationKey } from "@/lib/i18n/dictionary-keys";
+import { passwordRefusalMessage } from "@/lib/password-policy";
+import { NewPasswordInput } from "@/components/auth/new-password-input";
 
 function ResetPasswordForm() {
   const { t } = useTranslation();
@@ -17,18 +19,23 @@ function ResetPasswordForm() {
   const token = searchParams.get("token") ?? "";
   const [newPassword, setNewPassword] = React.useState("");
   const [status, setStatus] = React.useState<"idle" | "success" | "error">("idle");
+  // A refused password leaves the link usable, so the form stays open.
+  const [refusal, setRefusal] = React.useState<TranslationKey | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setIsSubmitting(true);
+    setRefusal(null);
     try {
       const response = await fetch("/api/auth/password-reset/confirm", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token, new_password: newPassword }),
       });
-      setStatus(response.ok ? "success" : "error");
+      const message = response.ok ? null : await passwordRefusalMessage(response);
+      setRefusal(message);
+      setStatus(response.ok ? "success" : message !== null ? "idle" : "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -50,15 +57,10 @@ function ResetPasswordForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm">
-        {t("auth.resetNewPasswordLabel")}
-        <Input
-          type="password"
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
-          required
-        />
-      </label>
+      <NewPasswordInput
+        label={t("auth.resetNewPasswordLabel")} value={newPassword} onChange={setNewPassword}
+        refusal={refusal}
+      />
       {status === "error" && (
         <p className="text-sm text-red-600">{t("auth.resetInvalidToken")}</p>
       )}
