@@ -94,7 +94,7 @@ def test_an_unknown_address_costs_a_password_check_like_a_known_one(client, monk
     )
 
     assert response.status_code == 401
-    assert len(checked) == 1 and checked[0].startswith("$2")
+    assert len(checked) == 1 and checked[0].startswith("sha256-bcrypt$")
 
 
 def test_an_account_without_a_password_costs_a_password_check_too(client, db_session, monkeypatch):
