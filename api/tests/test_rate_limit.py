@@ -7,8 +7,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from normly_api.rate_limit import enforce_rate_limit
+from normly_api.rate_limit import ApiRateLimits, enforce_rate_limit
 from normly_core.graph.postgres.orm import RateLimitBucketORM
+
+
+def _limits(client, per_caller: int, per_address: int | None = None) -> None:
+    client.app.state.rate_limits = ApiRateLimits(
+        per_caller=per_caller, per_address=per_address or per_caller * 3,
+    )
 
 
 @pytest.fixture()
@@ -59,10 +65,8 @@ def _bucket_total(engine, key_suffix: str) -> int:
         return sum(row.request_count for row in rows)
 
 
-def test_requests_within_the_limit_succeed(rate_limited_client, monkeypatch, anon_id, origin):
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 3)
+def test_requests_within_the_limit_succeed(rate_limited_client, anon_id, origin):
+    _limits(rate_limited_client, 3)
 
     for _ in range(3):
         response = rate_limited_client.get(
@@ -73,10 +77,8 @@ def test_requests_within_the_limit_succeed(rate_limited_client, monkeypatch, ano
         assert response.status_code == 200
 
 
-def test_exceeding_the_limit_returns_429(rate_limited_client, monkeypatch, anon_id, origin):
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 3)
+def test_exceeding_the_limit_returns_429(rate_limited_client, anon_id, origin):
+    _limits(rate_limited_client, 3)
 
     for _ in range(3):
         rate_limited_client.get(
@@ -93,10 +95,8 @@ def test_exceeding_the_limit_returns_429(rate_limited_client, monkeypatch, anon_
     assert response.status_code == 429
 
 
-def test_different_anon_ids_are_counted_separately(rate_limited_client, monkeypatch, anon_id, origin):
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 1)
+def test_different_anon_ids_are_counted_separately(rate_limited_client, anon_id, origin):
+    _limits(rate_limited_client, 1)
     other_anon_id = str(uuid.uuid4())
 
     rate_limited_client.get(
@@ -113,7 +113,7 @@ def test_different_anon_ids_are_counted_separately(rate_limited_client, monkeypa
 
 
 def test_the_counter_is_committed_and_outlives_the_request(
-    rate_limited_client, monkeypatch, anon_id, origin, migrated_engine,
+    rate_limited_client, anon_id, origin, migrated_engine,
 ):
     """
     The regression guard for the bug this whole dependency had:
@@ -124,9 +124,7 @@ def test_the_counter_is_committed_and_outlives_the_request(
     still-open session would show a working counter either way. Reading the
     row back through a *separate* connection is what proves the commit.
     """
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 2)
+    _limits(rate_limited_client, 2)
 
     statuses = [
         rate_limited_client.get(
@@ -142,7 +140,7 @@ def test_the_counter_is_committed_and_outlives_the_request(
 
 
 def test_a_spoofed_leftmost_forwarded_for_does_not_buy_a_fresh_bucket(
-    rate_limited_client, monkeypatch, anon_id, origin,
+    rate_limited_client, anon_id, origin,
 ):
     """
     Proxies append to X-Forwarded-For, so the leftmost entry is whatever the
@@ -150,9 +148,7 @@ def test_a_spoofed_leftmost_forwarded_for_does_not_buy_a_fresh_bucket(
     varying that value; only the rightmost entry -- what our own trusted hop
     saw -- is trustworthy.
     """
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 1)
+    _limits(rate_limited_client, 1)
 
     first = rate_limited_client.get(
         "/v1/documents/search",
@@ -170,16 +166,14 @@ def test_a_spoofed_leftmost_forwarded_for_does_not_buy_a_fresh_bucket(
 
 
 def test_rotating_the_anon_id_from_one_address_still_hits_the_address_cap(
-    rate_limited_client, monkeypatch, origin,
+    rate_limited_client, origin,
 ):
     """
     The anon id is a client cookie: a fresh value per request must not buy a
     fresh budget. The per-address counter caps what rotating it can gain.
     """
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 2)
-    address_limit = 2 * rate_limit_module._ADDRESS_LIMIT_FACTOR
+    _limits(rate_limited_client, 2)
+    address_limit = 6
 
     statuses = [
         _get(rate_limited_client, str(uuid.uuid4()), origin).status_code
@@ -190,28 +184,24 @@ def test_rotating_the_anon_id_from_one_address_still_hits_the_address_cap(
 
 
 def test_the_address_cap_does_not_reach_other_addresses(
-    rate_limited_client, monkeypatch, origin,
+    rate_limited_client, origin,
 ):
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 1)
-    for _ in range(rate_limit_module._ADDRESS_LIMIT_FACTOR + 1):
+    _limits(rate_limited_client, 1)
+    for _ in range(3 + 1):
         _get(rate_limited_client, str(uuid.uuid4()), origin)
 
     assert _get(rate_limited_client, str(uuid.uuid4()), f"addr-{uuid.uuid4()}").status_code == 200
 
 
 def test_requests_refused_by_the_callers_own_limit_spare_the_address(
-    rate_limited_client, monkeypatch, anon_id, origin,
+    rate_limited_client, anon_id, origin,
 ):
     """
     Several callers can share one address (NAT). One caller hammering past
     its own limit must not use up the address budget of its neighbours.
     """
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 1)
-    address_limit = rate_limit_module._ADDRESS_LIMIT_FACTOR
+    _limits(rate_limited_client, 1)
+    address_limit = 3
 
     for _ in range(address_limit * 3):
         _get(rate_limited_client, anon_id, origin)
@@ -227,15 +217,13 @@ def test_requests_refused_by_the_callers_own_limit_spare_the_address(
     "invalid", ["x", "A" * 5000, "anon-not-a-uuid"], ids=["short", "long", "prefixed"],
 )
 def test_an_anon_id_that_is_no_uuid_is_ignored(
-    rate_limited_client, monkeypatch, origin, migrated_engine, invalid,
+    rate_limited_client, origin, migrated_engine, invalid,
 ):
     """
     An invalid anon id counts as no anon id: it neither opens a bucket of its
     own nor lands in the stored key.
     """
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 1)
+    _limits(rate_limited_client, 1)
 
     assert _get(rate_limited_client, None, origin).status_code == 200
     assert _get(rate_limited_client, invalid, origin).status_code == 429
@@ -248,16 +236,14 @@ def test_an_anon_id_that_is_no_uuid_is_ignored(
 
 
 def test_rotating_ipv6_addresses_within_one_64_prefix_meets_the_same_address_cap(
-    rate_limited_client, monkeypatch,
+    rate_limited_client,
 ):
     """
     One connection usually gets a whole /64; counted per single address, it
     would have 2^64 fresh address budgets.
     """
-    import normly_api.rate_limit as rate_limit_module
-
-    monkeypatch.setattr(rate_limit_module, "_REQUESTS_PER_WINDOW", 1)
-    address_limit = rate_limit_module._ADDRESS_LIMIT_FACTOR
+    _limits(rate_limited_client, 1)
+    address_limit = 3
     prefix = f"2001:db8:{uuid.uuid4().int % 0xFFFF:x}:{uuid.uuid4().int % 0xFFFF:x}"
 
     statuses = [
@@ -266,3 +252,40 @@ def test_rotating_ipv6_addresses_within_one_64_prefix_meets_the_same_address_cap
     ]
 
     assert statuses == [200] * address_limit + [429]
+
+
+def test_a_refusal_says_when_the_window_ends(rate_limited_client, anon_id, origin):
+    _limits(rate_limited_client, 1)
+    _get(rate_limited_client, anon_id, origin)
+
+    response = _get(rate_limited_client, anon_id, origin)
+
+    assert response.status_code == 429
+    assert 1 <= int(response.headers["Retry-After"]) <= 60
+
+
+def test_the_limits_default_to_300_per_caller_and_900_per_address():
+    assert ApiRateLimits.from_env({}) == ApiRateLimits(per_caller=300, per_address=900)
+
+
+def test_the_limits_are_read_from_the_environment():
+    limits = ApiRateLimits.from_env({
+        "NORMLY_API_REQUESTS_PER_MINUTE": "50",
+        "NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE": "2000",
+    })
+    assert limits == ApiRateLimits(per_caller=50, per_address=2000)
+
+
+@pytest.mark.parametrize("raw", ["0", "-1", "many", ""])
+def test_an_invalid_limit_fails_the_start(raw):
+    with pytest.raises(ValueError, match="NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE"):
+        ApiRateLimits.from_env({"NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE": raw})
+
+
+def test_the_app_reads_its_limits_at_start(monkeypatch):
+    from normly_api.main import create_app
+
+    monkeypatch.setenv("NORMLY_API_REQUESTS_PER_MINUTE", "40")
+    monkeypatch.delenv("NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE", raising=False)
+
+    assert create_app().state.rate_limits == ApiRateLimits(per_caller=40, per_address=900)

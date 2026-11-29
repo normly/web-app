@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 from normly_core.pipeline.embeddings import EmbeddingModel
 
 from normly_api.errors import COMMON_ERROR_RESPONSES, register_exception_handlers
-from normly_api.rate_limit import enforce_rate_limit
+from normly_api.rate_limit import ApiRateLimits, enforce_rate_limit
 from normly_api.routers.documents import documents_router
 from normly_api.routers.edges import edges_router
 from normly_api.routers.export import export_router
@@ -55,6 +55,8 @@ def create_app() -> FastAPI:
         },
         lifespan=lifespan,
     )
+    # Read at start, so an invalid value fails it (see ApiRateLimits).
+    app.state.rate_limits = ApiRateLimits.from_env()
     # Every router gets the 400/503 pair, because the handlers registered just
     # below can fire on any route regardless of what that route declares. The
     # 404s are NOT here: only some routes can raise one, and claiming the rest
