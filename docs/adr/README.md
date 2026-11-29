@@ -1370,7 +1370,7 @@ offers both with confirmation.
 | `notification` | notifications | account reference, watched work | read 60 days, unread 365 days after creation | cleanup command; account deletion |
 | `notified_edge`, `notified_retirement`, `rights_notification_baseline` | bookkeeping against duplicate notifications | account reference | until account deletion | account deletion |
 | `chat_session`, `chat_message`, `chat_message_citation` | chat histories with an account | the person's questions and answers | no period; anonymous legacy rows (`account_id` empty) are deleted | person (per history or all); account deletion; cleanup command for legacy data |
-| `rate_limit_bucket` | rate limiting and quota | pseudonymous key from browser ID and client IP address | unchanged (10 minutes) | existing cleanup |
+| `rate_limit_bucket` | rate limiting and quota | pseudonymous key from browser ID and client IP address; client IP address alone (IPv6 as /64 prefix) | unchanged (10 minutes) | existing cleanup |
 | `auth_rate_limit_bucket` | limits on sign-in and account mails (REQ-SEC-006) | client IP address; target e-mail address only as an unsalted SHA-256 hash | 2 hours | removed alongside new counts |
 | `deletion_log` | deletion log (see below) | none: only kind, ID, time | 90 days | cleanup command |
 
@@ -1621,9 +1621,10 @@ Rotating the anon-ID cookie no longer yields a fresh quota, since the
 address counter bounds it; changing addresses still does, bounded by the
 pool budget. Callers behind one shared address (NAT) share its ceiling. The
 question counters (keys embed an account ID, an anon ID plus address, or the
-address alone as `anon-address:<address>`) are kept two days in the database but
-are part of the daily user-data backup (`USER_TABLES`), so in backups they
-live as long as the backup retention (ADR-027).
+address alone as `anon-address:<address>`, IPv6 by its /64 prefix) are kept
+two days in the database but are part of the daily user-data backup
+(`USER_TABLES`), so in backups they live as long as the backup retention
+(ADR-027).
 
 **Rejected:** A separate LLM gateway service — more to operate than needed
 now. Counting in the frontend — bypassable. Reserving tokens before a call —

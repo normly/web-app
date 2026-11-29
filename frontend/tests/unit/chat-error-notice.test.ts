@@ -58,6 +58,11 @@ describe("chatErrorNotice", () => {
     expect(await chatErrorNotice(response, t, "de", now)).toContain("2000 Zeichen");
   });
 
+  it("asks to wait a moment when too many requests came in a short time", async () => {
+    const notice = await chatErrorNotice(limited("rate_limited"), t, "de", now);
+    expect(notice).toContain("Zu viele Anfragen");
+  });
+
   it("falls back to the generic error for anything else", async () => {
     const response = new Response("oops", { status: 503 });
     expect(await chatErrorNotice(response, t, "de", now)).toBe(t("chat.errorAnswer"));

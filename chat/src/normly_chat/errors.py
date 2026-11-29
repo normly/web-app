@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
+from normly_chat.api_client import ApiRateLimited
 from normly_chat.budget_guard import BudgetExhausted
 from normly_chat.schemas import ErrorResponse
 
@@ -54,6 +55,16 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "anonymous": exc.anonymous,
             }},
             headers={"Retry-After": str(max(1, seconds))},
+        )
+
+    # api/ counts chat/'s lookups against the caller (ApiClient.for_caller),
+    # so its refusal is the caller's own limit, not an outage. Registered for
+    # the subclass, it wins over the httpx.HTTPError -> 503 handler below.
+    @app.exception_handler(ApiRateLimited)
+    async def _api_rate_limited_as_429(request: Request, exc: ApiRateLimited) -> JSONResponse:
+        return JSONResponse(
+            status_code=429, content={"detail": "rate_limited"},
+            headers={"Retry-After": str(exc.retry_after)},
         )
 
     # Only genuinely infrastructure-level failures become 503. A programming

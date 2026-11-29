@@ -13,6 +13,16 @@ function request(url: string, cookie?: string, method = "GET"): NextRequest {
   return new NextRequest(url, { method, headers: cookie ? { cookie } : {} });
 }
 
+// Loading a session resolves citation labels through api/, so chat/ needs the
+// caller's rate-limit identity to count those calls against the caller.
+const RATE_LIMIT_COOKIES = "normly_anon_id=0b6f3c1e-8d4a-4f2b-9c7e-5a1d2e3f4a5b";
+
+function requestWithCaller(url: string, cookie: string): NextRequest {
+  return new NextRequest(url, {
+    headers: { cookie: `${cookie}; ${RATE_LIMIT_COOKIES}`, "x-forwarded-for": "203.0.113.7" },
+  });
+}
+
 const MESSAGES_BODY = {
   session_id: "sess-1",
   session_token: "chat-tok-1",
@@ -42,6 +52,21 @@ describe("GET /api/chat/sessions/[id]/messages", () => {
     expect(response.cookies.get("normly_session")?.value).toBe("chat-tok-1");
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).toBe("http://chat.internal/v1/chat/sessions/sess-1/messages");
+    expect(init.headers.Authorization).toBe("Bearer acct");
+  });
+
+  it("forwards the caller's rate-limit identity to chat", async () => {
+    vi.stubEnv("NORMLY_CHAT_BASE_URL", "http://chat.internal");
+    global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(MESSAGES_BODY), { status: 200 }));
+
+    await getMessages(
+      requestWithCaller("http://localhost/api/chat/sessions/sess-1/messages", "normly_account_session=acct"),
+      { params: Promise.resolve({ id: "sess-1" }) },
+    );
+
+    const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(init.headers["X-Normly-Anon-Id"]).toBe("0b6f3c1e-8d4a-4f2b-9c7e-5a1d2e3f4a5b");
+    expect(init.headers["X-Forwarded-For"]).toBe("203.0.113.7");
     expect(init.headers.Authorization).toBe("Bearer acct");
   });
 
@@ -150,6 +175,28 @@ describe("GET /api/chat/current", () => {
       "http://chat.internal/v1/chat/sessions",
       "http://chat.internal/v1/chat/sessions/sess-1/messages",
     ]);
+  });
+
+  it("forwards the caller's rate-limit identity when loading the messages", async () => {
+    vi.stubEnv("NORMLY_CHAT_BASE_URL", "http://chat.internal");
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "http://chat.internal/v1/chat/sessions") {
+        return Promise.resolve(
+          new Response(JSON.stringify([{ id: "sess-1", session_token: "chat-tok-1" }]), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify(MESSAGES_BODY), { status: 200 }));
+    });
+
+    await getCurrent(
+      requestWithCaller("http://localhost/api/chat/current", "normly_account_session=acct; normly_session=chat-tok-1"),
+    );
+
+    const calls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls;
+    const [, init] = calls.find(([u]) => String(u).endsWith("/messages"))!;
+    expect(init.headers["X-Normly-Anon-Id"]).toBe("0b6f3c1e-8d4a-4f2b-9c7e-5a1d2e3f4a5b");
+    expect(init.headers["X-Forwarded-For"]).toBe("203.0.113.7");
+    expect(init.headers.Authorization).toBe("Bearer acct");
   });
 
   it("answers 204 when the backend cannot be reached", async () => {

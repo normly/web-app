@@ -403,6 +403,44 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
         print(pool, r.pool_totals(pool=pool, day=date.today()))"
 ```
 
+## API rate limits
+
+The `api` service limits anonymous requests per minute (REQ-SEC-004). Each
+request counts against the caller, keyed by the browser ID (cookie
+`normly_anon_id`) and the client address, and against the client address
+alone:
+
+| Variable | Meaning | Starting default |
+|---|---|---|
+| `NORMLY_API_REQUESTS_PER_MINUTE` | Requests per browser ID and client address, per minute | 300 |
+| `NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE` | Requests per client address (IPv6 per /64 prefix), per minute | 900 |
+
+The defaults are starting points, not measured values. Invalid values fail
+the start of the `api` service. The window is fixed (aligned to the minute),
+not sliding.
+
+A request beyond either limit answers 429 with `Retry-After` set to the end
+of the minute. The browser ID is chosen by the browser, so only the
+per-address counter bounds a caller that keeps changing it; a value that is
+not a UUID is ignored. A request the caller's own counter refuses does not
+count against the address, so other users behind the same address keep
+their share. The client address is the rightmost `X-Forwarded-For` entry.
+
+The `chat` service passes the caller's browser ID and address on to `api` for
+the lookups it makes for an answer or a chat history, so these count against
+that caller too. When `api` refuses such a lookup, a chat question answers
+429 with `detail` `rate_limited` and the same `Retry-After`, and the
+frontend asks the user to wait a minute; a loaded chat history shows the
+affected citations without a label.
+
+Many users behind one address (a company network) share the per-address
+limit. A document page costs about six requests plus one per reference, so
+the default allows roughly 15 to 100 page views per minute for a whole
+network, depending on the documents. Raise
+`NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE` if such users hit it during
+normal use. The counters live in the `rate_limit_bucket` table and are
+removed after ten minutes.
+
 ## Sign-in rate limits
 
 The accounts service limits sign-in, registration and the mail-sending
