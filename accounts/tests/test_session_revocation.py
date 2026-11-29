@@ -446,12 +446,91 @@ def test_the_revert_link_survives_a_later_email_change(client, email_sender):
     assert response.status_code == 200
 
 
-def test_the_revert_link_is_refused_once_the_old_address_is_taken(client, email_sender):
+def test_the_revert_link_displaces_an_unverified_registration_of_the_old_address(
+    client, db_session, email_sender
+):
+    # Nobody proved the mailbox behind that registration; the revert link did.
+    token = _register(client, "revert-squat@example.de")
+    _change_email(client, email_sender, token, "revert-squat-new@example.de")
+    revert_token = _link_token(email_sender, "revert-squat@example.de", "revert-email-change")
+    squatter = _register(client, "revert-squat@example.de", "squatter secret")
+
+    response = client.post("/v1/accounts/email/revert", json={"token": revert_token})
+
+    assert response.status_code == 200
+    assert not _session_valid(client, squatter)
+    db_session.expire_all()
+    restored = PostgresAccountRepository(db_session).get_account_by_email("revert-squat@example.de")
+    assert restored.email_verified_at is not None
+
+
+def test_the_revert_link_is_refused_once_a_verified_account_holds_the_old_address(
+    client, db_session, email_sender
+):
     token = _register(client, "revert-taken@example.de")
     _change_email(client, email_sender, token, "revert-taken-new@example.de")
     revert_token = _link_token(email_sender, "revert-taken@example.de", "revert-email-change")
     _register(client, "revert-taken@example.de")
+    accounts = PostgresAccountRepository(db_session)
+    holder = accounts.get_account_by_email("revert-taken@example.de")
+    accounts.mark_email_verified(holder.id, datetime.now(timezone.utc))
 
     response = client.post("/v1/accounts/email/revert", json={"token": revert_token})
 
     assert response.status_code == 409
+    assert _open_tokens(db_session, PostgresAccountRepository(db_session).get_account_by_email(
+        "revert-taken-new@example.de").id, AccountTokenPurpose.EMAIL_REVERT)
+
+
+# --- Blocked accounts and the absolute session lifetime ---
+
+def test_a_blocked_account_cannot_use_a_reset_link_issued_before_the_block(
+    client, db_session, email_sender
+):
+    _register(client, "reset-blocked@example.de")
+    client.post("/v1/accounts/password-reset/request", json={"email": "reset-blocked@example.de"})
+    reset_token = _link_token(email_sender, "reset-blocked@example.de", "reset-password")
+    accounts = PostgresAccountRepository(db_session)
+    account = accounts.get_account_by_email("reset-blocked@example.de")
+    accounts.block_account(
+        account.id, reason=BlockReason.ABUSE, blocked_at=datetime.now(timezone.utc)
+    )
+
+    response = client.post(
+        "/v1/accounts/password-reset/confirm",
+        json={"token": reset_token, "new_password": "second secret"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "account_blocked"
+
+
+def _aged_session(db_session, email, age):
+    account = PostgresAccountRepository(db_session).create_account(
+        email=email, password_hash=None
+    )
+    now = datetime.now(timezone.utc)
+    # Kept alive by activity: the sliding expiry is still in the future.
+    return PostgresAccountSessionRepository(db_session).create_session(
+        account_id=account.id, session_token=f"aged-{email}", created_at=now - age,
+        expires_at=now + timedelta(days=20),
+    )
+
+
+def test_a_session_ends_after_its_absolute_lifetime_despite_activity(client, db_session):
+    old = _aged_session(db_session, "aged-out@example.de", timedelta(days=91))
+
+    assert client.get("/v1/accounts/session", headers=_auth(old.session_token)).status_code == 401
+    assert client.get("/v1/accounts/export", headers=_auth(old.session_token)).status_code == 401
+
+
+def test_activity_does_not_extend_a_session_past_its_absolute_lifetime(client, db_session):
+    aged = _aged_session(db_session, "aged-capped@example.de", timedelta(days=80))
+
+    assert client.get("/v1/accounts/session", headers=_auth(aged.session_token)).status_code == 200
+
+    db_session.expire_all()
+    [extended] = PostgresAccountSessionRepository(db_session).list_sessions_for_account(
+        aged.account_id
+    )
+    assert extended.expires_at <= aged.created_at + timedelta(days=90)

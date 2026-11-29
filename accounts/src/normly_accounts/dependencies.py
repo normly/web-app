@@ -22,6 +22,20 @@ from normly_accounts.permissions import allows
 
 _BEARER_PREFIX = "Bearer "
 _SESSION_LIFETIME = timedelta(days=30)
+# Activity extends a session, but never beyond this age: a session someone
+# else holds and keeps using still ends (REQ-SEC-005).
+SESSION_MAX_AGE = timedelta(days=90)
+
+
+def sliding_expiry(account_session: AccountSession, now: datetime) -> datetime:
+    """The extended expiry of a session in use, capped by its absolute lifetime."""
+    return min(now + _SESSION_LIFETIME, account_session.created_at + SESSION_MAX_AGE)
+
+
+def is_past_max_age(account_session: AccountSession, now: datetime) -> bool:
+    # Also ends sessions from before the cap, whose sliding expiry was
+    # extended past it.
+    return now >= account_session.created_at + SESSION_MAX_AGE
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -48,7 +62,8 @@ def get_current_auth(
 
     session_repo = PostgresAccountSessionRepository(session)
     account_session = session_repo.get_session_by_token(session_token)
-    if account_session is None:
+    now = datetime.now(timezone.utc)
+    if account_session is None or is_past_max_age(account_session, now):
         raise HTTPException(status_code=401, detail="invalid or expired session")
 
     # Sliding expiry on every authenticated call, not just the explicit
@@ -56,7 +71,7 @@ def get_current_auth(
     # to extend a session, matching the same sliding-window philosophy
     # session.py's own validate_session already applies.
     extended = session_repo.extend_session(
-        account_session.id, datetime.now(timezone.utc) + _SESSION_LIFETIME
+        account_session.id, sliding_expiry(account_session, now)
     )
     if not extended:
         # Deleted between lookup and update (block, invitation reset):

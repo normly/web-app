@@ -84,8 +84,13 @@ def confirm_password_reset(
     # Lock order (ADR-030): account row before token rows.
     account_repo = PostgresAccountRepository(session)
     account = account_repo.lock_account(pending.account_id)
-    consumed = tokens.consume_token(payload.token, AccountTokenPurpose.PASSWORD_RESET)
-    if account is None or consumed is None:
+    if account is None:
+        raise HTTPException(status_code=400, detail="invalid or expired token")
+    if account.blocked_at is not None:
+        # A link issued before the block must not set a password on a blocked
+        # account; refused without consuming it, like the other sign-in paths.
+        raise HTTPException(status_code=403, detail="account_blocked")
+    if tokens.consume_token(payload.token, AccountTokenPurpose.PASSWORD_RESET) is None:
         raise HTTPException(status_code=400, detail="invalid or expired token")
 
     if account.email_verified_at is None:

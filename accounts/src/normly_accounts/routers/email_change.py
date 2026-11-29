@@ -12,7 +12,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
-from normly_core.graph.domain import Account, AccountTokenPurpose, EmailAlreadyRegisteredError
+from normly_core.graph.domain import (
+    Account, AccountTokenPurpose, EmailAlreadyRegisteredError, Role,
+)
 from normly_core.graph.postgres.repositories import (
     PostgresAccountRepository,
     PostgresAccountSessionRepository,
@@ -176,6 +178,16 @@ def confirm_email_change(
     return {"status": "email_changed"}
 
 
+def _displaceable(holder: Account) -> bool:
+    # The same accounts the abandoned-registration cleanup may delete, apart
+    # from age and activity: never verified, not blocked (the block must
+    # outlive it), and no role above user, which is given on purpose (ADR-030).
+    return (
+        holder.email_verified_at is None and holder.blocked_at is None
+        and holder.role is Role.USER
+    )
+
+
 def _own_session_id(session: Session, authorization: str | None, account: Account):
     if authorization is None or not authorization.startswith(_BEARER_PREFIX):
         return None
@@ -196,20 +208,32 @@ def revert_email_change(
     """
     tokens = PostgresAccountTokenRepository(session)
     pending = tokens.find_unconsumed_token(payload.token, AccountTokenPurpose.EMAIL_REVERT)
-    if pending is None or pending.account_id is None:
+    if pending is None or pending.account_id is None or pending.email is None:
         raise HTTPException(status_code=400, detail="invalid or expired token")
     account_repo = PostgresAccountRepository(session)
-    # Lock order (ADR-030): account row before token rows.
+    # Lock order (ADR-030): account rows before token rows.
     account = account_repo.lock_account(pending.account_id)
-    consumed = tokens.consume_token(payload.token, AccountTokenPurpose.EMAIL_REVERT)
-    if account is None or consumed is None or consumed.email is None:
+    if account is None:
         raise HTTPException(status_code=400, detail="invalid or expired token")
 
-    holder = account_repo.get_account_by_email(consumed.email)
+    holder = account_repo.get_account_by_email(pending.email)
     if holder is not None and holder.id != account.id:
-        # The address was registered again in the meantime. The request
-        # fails as a whole, so the link stays usable once it is free.
-        raise HTTPException(status_code=409, detail="an account already exists for this email")
+        holder = account_repo.lock_account(holder.id)
+    if holder is not None and holder.id != account.id:
+        if not _displaceable(holder):
+            # A verified (or deliberately kept) account owns the address now.
+            # Refused before the token is consumed, so the link stays usable.
+            raise HTTPException(
+                status_code=409, detail="an account already exists for this email"
+            )
+        # A registration of the freed address that nobody proved: it must
+        # not block the owner, whose mailbox the revert link has just proven
+        # again (REQ-SEC-005).
+        account_repo.delete_account(holder.id)
+
+    consumed = tokens.consume_token(payload.token, AccountTokenPurpose.EMAIL_REVERT)
+    if consumed is None:
+        raise HTTPException(status_code=400, detail="invalid or expired token")
     try:
         account_repo.update_email(account.id, consumed.email)
     except EmailAlreadyRegisteredError:
