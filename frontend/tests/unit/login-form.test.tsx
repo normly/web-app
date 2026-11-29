@@ -95,4 +95,20 @@ describe("LoginForm", () => {
     expect(screen.getByRole("link", { name: "kontakt@normly.example" }))
       .toHaveAttribute("href", "mailto:kontakt@normly.example");
   });
+
+  it("names too many attempts instead of a generic error on a 429", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "too_many_attempts" }), { status: 429 }),
+    );
+    render(
+      <LocaleProvider initialLocale="de">
+        <LoginForm onSuccess={vi.fn()} />
+      </LocaleProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("E-Mail-Adresse"), { target: { value: "a@example.de" } });
+    fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
+
+    expect(await screen.findByText(/Zu viele Versuche/)).toBeInTheDocument();
+  });
 });

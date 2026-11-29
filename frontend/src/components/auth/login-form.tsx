@@ -16,7 +16,7 @@ export function LoginForm({
   const { t } = useTranslation();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [error, setError] = React.useState<"none" | "generic" | "blocked">("none");
+  const [error, setError] = React.useState<"none" | "generic" | "blocked" | "tooMany">("none");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [showResetRequest, setShowResetRequest] = React.useState(false);
   const [resetSent, setResetSent] = React.useState(false);
@@ -35,7 +35,10 @@ export function LoginForm({
         onSuccess();
       } else {
         const body = await response.json().catch(() => ({}));
-        setError(body.detail === "account_blocked" ? "blocked" : "generic");
+        setError(
+          body.detail === "account_blocked" ? "blocked"
+            : response.status === 429 ? "tooMany" : "generic",
+        );
       }
     } finally {
       setIsSubmitting(false);
@@ -108,6 +111,7 @@ export function LoginForm({
       </label>
       {error === "blocked" && <BlockedNotice contact={contact ?? null} />}
       {error === "generic" && <p className="text-sm text-red-600">{t("auth.genericError")}</p>}
+      {error === "tooMany" && <p className="text-sm text-red-600">{t("auth.tooManyAttempts")}</p>}
       <Button type="submit" disabled={isSubmitting}>
         {t("auth.loginButton")}
       </Button>

@@ -3,6 +3,7 @@
 // Copyright (C) 2026 normly contributors
 
 import { test, expect } from "@playwright/test";
+import { signInAfterRegistering } from "./sign-in";
 
 async function openProfileOverlay(page: import("@playwright/test").Page) {
   // The trigger button's accessible name includes the Avatar fallback's
@@ -28,9 +29,7 @@ async function registerAndOpenAccountPage(page: import("@playwright/test").Page)
   await page.getByLabel("E-Mail-Adresse").fill(email);
   await page.getByLabel("Passwort").fill("correct horse battery staple");
   await page.getByRole("button", { name: "Konto erstellen" }).click();
-  // RegisterForm's onSuccess navigates to "/" (no dialog to close anymore --
-  // /login and /signup are full pages, not a modal).
-  await expect(page).toHaveURL("http://localhost:3000/");
+  await signInAfterRegistering(page, email);
 
   await openProfileOverlay(page);
   return email;

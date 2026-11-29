@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { rateLimitHeaders } from "@/lib/rate-limit-headers";
 import { localeFromRequest } from "@/lib/i18n/resolve-locale";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const backendResponse = await fetch(
     `${getBackendUrls().accounts}/v1/accounts/verify-email/resend`,
     {
-      method: "POST", headers: { "content-type": "application/json" },
+      method: "POST", headers: { "content-type": "application/json", ...rateLimitHeaders(request) },
       body: JSON.stringify({ ...payload, locale: localeFromRequest(request) }),
     },
   );
