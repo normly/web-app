@@ -49,14 +49,19 @@
     "resetPasswordPageDescription": "Wähle ein neues Passwort für dein Konto.",
     "verifyEmailPageHeading": "E-Mail-Adresse bestätigen",
     "verifyingMessage": "Deine E-Mail-Adresse wird bestätigt…",
-    "verifiedMessage": "Deine E-Mail-Adresse wurde bestätigt.",
+    "verifiedMessage": "Deine E-Mail-Adresse wurde bestätigt. Du bist jetzt angemeldet.",
     "verifyInvalidMessage": "Dieser Link ist ungültig oder abgelaufen.",
     "resendVerificationButton": "Bestätigungslink erneut senden",
     "resendVerificationSentMessage": "Falls ein Konto mit dieser Adresse existiert und noch nicht bestätigt ist, wurde eine E-Mail versendet.",
     "magicLinkConfirmingMessage": "Du wirst angemeldet…",
     "magicLinkInvalidMessage": "Dieser Link ist ungültig oder abgelaufen.",
     "accountBlocked": "Dein Konto ist gesperrt. Eine Anmeldung ist nicht möglich.",
-    "accountBlockedContact": "Bei Fragen wende dich an {contact}."
+    "accountBlockedContact": "Bei Fragen wende dich an {contact}.",
+    "verifyPasswordPrompt": "Gib zur Bestätigung das Passwort deines Kontos ein.",
+    "verifyPasswordIncorrect": "Das Passwort ist falsch.",
+    "verifyButton": "Adresse bestätigen",
+    "verifyNotYourAccountHint": "Du hast dieses Konto nicht selbst angelegt oder kennst das Passwort nicht? Wähle bei der Anmeldung „Passwort vergessen?“. Mit dem neuen Passwort enden alle bisherigen Anmeldungen.",
+    "verifyGoToLoginLink": "Zur Anmeldung"
   },
   "history": {
     "empty": "Noch keine Chats vorhanden.",
@@ -160,7 +165,7 @@
     "requestEmailChangeButton": "E-Mail-Adresse ändern",
     "emailChangeSentMessage": "Bestätigungslink wurde an die neue Adresse gesendet.",
     "emailChangeGenericError": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
-    "confirmEmailChangeSuccessMessage": "Deine E-Mail-Adresse wurde geändert. Du kannst dich jetzt mit der neuen Adresse anmelden.",
+    "confirmEmailChangeSuccessMessage": "Deine E-Mail-Adresse wurde geändert. Alle anderen Anmeldungen wurden beendet. Du kannst dich jetzt mit der neuen Adresse anmelden.",
     "confirmEmailChangeErrorMessage": "Dieser Bestätigungslink ist ungültig oder abgelaufen.",
     "passwordTitle": "Passwort",
     "currentPasswordLabel": "Aktuelles Passwort",
@@ -189,7 +194,16 @@
     "deleteAccountButton": "Konto endgültig löschen",
     "deleteAccountError": "Konto konnte nicht gelöscht werden. Prüfe deine Eingaben.",
     "dataSectionTitle": "Konto & Daten",
-    "deleteLastAdministrator": "Du bist der letzte Administrator. Mache zuerst eine andere Person zum Administrator."
+    "deleteLastAdministrator": "Du bist der letzte Administrator. Mache zuerst eine andere Person zum Administrator.",
+    "emailChangePasswordError": "Das Passwort ist falsch.",
+    "emailChangeReauthRequired": "Melde dich zur Sicherheit erneut an und ändere die Adresse innerhalb von 10 Minuten danach.",
+    "revertEmailChangeHeading": "E-Mail-Änderung rückgängig machen",
+    "revertEmailChangeDescription": "Damit erhält dein Konto wieder diese Adresse. Alle Anmeldungen enden, auch ein inzwischen geändertes Passwort und eine Google-Verknüpfung. Danach meldest du dich per Anmeldelink oder „Passwort vergessen?“ neu an.",
+    "revertEmailChangeButton": "Änderung rückgängig machen",
+    "revertEmailChangeSuccessMessage": "Die bisherige Adresse ist wiederhergestellt und alle Anmeldungen sind beendet. Melde dich jetzt per Anmeldelink neu an.",
+    "revertEmailChangeErrorMessage": "Dieser Link ist ungültig oder abgelaufen.",
+    "revertEmailChangeConflictMessage": "Die bisherige Adresse wird inzwischen von einem anderen Konto verwendet. Wende dich an den Betreiber.",
+    "passwordReauthRequired": "Melde dich zur Sicherheit erneut an und lege das Passwort innerhalb von 10 Minuten danach fest."
   },
   "admin": {
     "inviteButton": "Nutzer einladen",

@@ -49,14 +49,19 @@
     "resetPasswordPageDescription": "Choose a new password for your account.",
     "verifyEmailPageHeading": "Verify your email address",
     "verifyingMessage": "Verifying your email address…",
-    "verifiedMessage": "Your email address has been verified.",
+    "verifiedMessage": "Your email address has been verified. You are now signed in.",
     "verifyInvalidMessage": "This link is invalid or has expired.",
     "resendVerificationButton": "Resend verification link",
     "resendVerificationSentMessage": "If an account with this address exists and isn't verified yet, an email was sent.",
     "magicLinkConfirmingMessage": "Signing you in…",
     "magicLinkInvalidMessage": "This link is invalid or has expired.",
     "accountBlocked": "Your account is blocked. You cannot sign in.",
-    "accountBlockedContact": "If you have questions, contact {contact}."
+    "accountBlockedContact": "If you have questions, contact {contact}.",
+    "verifyPasswordPrompt": "Enter your account's password to confirm.",
+    "verifyPasswordIncorrect": "The password is incorrect.",
+    "verifyButton": "Verify address",
+    "verifyNotYourAccountHint": "You didn't create this account yourself or don't know the password? Choose “Forgot password?” when signing in. A new password ends every previous sign-in.",
+    "verifyGoToLoginLink": "Go to sign-in"
   },
   "history": {
     "empty": "No chats yet.",
@@ -160,7 +165,7 @@
     "requestEmailChangeButton": "Change email address",
     "emailChangeSentMessage": "A confirmation link was sent to the new address.",
     "emailChangeGenericError": "Something went wrong. Please try again.",
-    "confirmEmailChangeSuccessMessage": "Your email address has been changed. You can now log in with the new address.",
+    "confirmEmailChangeSuccessMessage": "Your email address has been changed. All other sign-ins were ended. You can now log in with the new address.",
     "confirmEmailChangeErrorMessage": "This confirmation link is invalid or has expired.",
     "passwordTitle": "Password",
     "currentPasswordLabel": "Current password",
@@ -189,7 +194,16 @@
     "deleteAccountButton": "Permanently delete account",
     "deleteAccountError": "Could not delete the account. Check your input.",
     "dataSectionTitle": "Account & Data",
-    "deleteLastAdministrator": "You are the last administrator. Make someone else an administrator first."
+    "deleteLastAdministrator": "You are the last administrator. Make someone else an administrator first.",
+    "emailChangePasswordError": "The password is incorrect.",
+    "emailChangeReauthRequired": "For your security, sign in again and change the address within 10 minutes of doing so.",
+    "revertEmailChangeHeading": "Undo the email change",
+    "revertEmailChangeDescription": "Your account gets this address back. Every sign-in ends, including a password set in the meantime and a Google link. Then sign in again with a sign-in link or “Forgot password?”.",
+    "revertEmailChangeButton": "Undo the change",
+    "revertEmailChangeSuccessMessage": "The previous address is restored and every sign-in has ended. Sign in again with a sign-in link now.",
+    "revertEmailChangeErrorMessage": "This link is invalid or has expired.",
+    "revertEmailChangeConflictMessage": "Another account now uses the previous address. Contact the operator.",
+    "passwordReauthRequired": "For your security, sign in again and set the password within 10 minutes of doing so."
   },
   "admin": {
     "inviteButton": "Invite user",

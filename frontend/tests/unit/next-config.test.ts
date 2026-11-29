@@ -10,7 +10,8 @@ describe("next config headers", () => {
     const rules = await nextConfig.headers!();
     const sources = rules.map((r) => r.source).sort();
     expect(sources).toEqual([
-      "/confirm-email-change", "/invitation", "/magic-link", "/reset-password", "/verify-email",
+      "/confirm-email-change", "/invitation", "/magic-link", "/reset-password",
+      "/revert-email-change", "/verify-email",
     ]);
     for (const r of rules) {
       expect(r.headers).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });

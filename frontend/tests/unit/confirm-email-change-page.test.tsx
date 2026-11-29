@@ -32,7 +32,7 @@ describe("ConfirmEmailChangeContent", () => {
     await waitFor(() =>
       expect(
         screen.getByText(
-          "Deine E-Mail-Adresse wurde geändert. Du kannst dich jetzt mit der neuen Adresse anmelden.",
+          "Deine E-Mail-Adresse wurde geändert. Alle anderen Anmeldungen wurden beendet. Du kannst dich jetzt mit der neuen Adresse anmelden.",
         ),
       ).toBeInTheDocument(),
     );

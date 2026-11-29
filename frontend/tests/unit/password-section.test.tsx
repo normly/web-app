@@ -81,4 +81,26 @@ describe("PasswordSection", () => {
       expect(screen.getByText("Das aktuelle Passwort ist falsch.")).toBeInTheDocument(),
     );
   });
+
+  it("asks for a fresh sign-in when the backend requires one", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "reauthentication_required" }), { status: 403 }),
+    );
+
+    render(
+      <LocaleProvider initialLocale="de">
+        <PasswordSection />
+      </LocaleProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Neues Passwort"), { target: { value: "new secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Passwort ändern" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Melde dich zur Sicherheit erneut an und lege das Passwort innerhalb von 10 Minuten danach fest.",
+        ),
+      ).toBeInTheDocument(),
+    );
+  });
 });

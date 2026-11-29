@@ -4,37 +4,46 @@
 
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GET } from "@/app/api/auth/verify-email/route";
+import { POST as VERIFY } from "@/app/api/auth/verify-email/route";
 import { POST } from "@/app/api/auth/verify-email/resend/route";
 
 const originalFetch = global.fetch;
 
-describe("GET /api/auth/verify-email", () => {
+describe("POST /api/auth/verify-email", () => {
   afterEach(() => {
     global.fetch = originalFetch;
     vi.unstubAllEnvs();
   });
 
-  it("forwards the token query param to the backend and relays the response", async () => {
+  it("forwards token and password and signs in on success", async () => {
     vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
     global.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ status: "email_verified" }), { status: 200 }),
+      new Response(JSON.stringify({ session_token: "fresh", account: {} }), { status: 200 }),
     );
-    const request = new NextRequest("http://localhost/api/auth/verify-email?token=abc123");
-    const response = await GET(request);
+    const request = new NextRequest("http://localhost/api/auth/verify-email", {
+      method: "POST", body: JSON.stringify({ token: "abc123", password: "pw" }),
+    });
+    const response = await VERIFY(request);
     expect(response.status).toBe(200);
-    const [url] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toContain("/v1/accounts/verify-email?token=abc123");
+    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe("http://accounts.internal/v1/accounts/verify-email");
+    expect(JSON.parse(init.body as string)).toEqual({ token: "abc123", password: "pw" });
+    expect(response.cookies.get("normly_account_session")?.value).toBe("fresh");
   });
 
-  it("relays a 400 for an invalid token", async () => {
+  it("relays a 401 when the password is required and sets no cookie", async () => {
     vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
     global.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ detail: "invalid or expired token" }), { status: 400 }),
+      new Response(JSON.stringify({ detail: "password_required" }), { status: 401 }),
     );
-    const request = new NextRequest("http://localhost/api/auth/verify-email?token=bad");
-    const response = await GET(request);
-    expect(response.status).toBe(400);
+    const request = new NextRequest("http://localhost/api/auth/verify-email", {
+      method: "POST", body: JSON.stringify({ token: "abc123" }),
+    });
+    const response = await VERIFY(request);
+    expect(response.status).toBe(401);
+    const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(JSON.parse(init.body as string)).toEqual({ token: "abc123", password: null });
+    expect(response.cookies.get("normly_account_session")).toBeUndefined();
   });
 });
 
