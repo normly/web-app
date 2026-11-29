@@ -203,7 +203,9 @@
     "revertEmailChangeSuccessMessage": "Die bisherige Adresse ist wiederhergestellt und alle Anmeldungen sind beendet. Melde dich jetzt per Anmeldelink neu an.",
     "revertEmailChangeErrorMessage": "Dieser Link ist ungültig oder abgelaufen.",
     "revertEmailChangeConflictMessage": "Die bisherige Adresse wird inzwischen von einem anderen Konto verwendet. Wende dich an den Betreiber.",
-    "passwordReauthRequired": "Melde dich zur Sicherheit erneut an und lege das Passwort innerhalb von 10 Minuten danach fest."
+    "passwordReauthRequired": "Melde dich zur Sicherheit erneut an und lege das Passwort innerhalb von 10 Minuten danach fest.",
+    "confirmEmailChangePrompt": "Soll dein Konto künftig {email} verwenden? Dabei enden alle anderen Anmeldungen.",
+    "confirmEmailChangeButton": "Adresse bestätigen"
   },
   "admin": {
     "inviteButton": "Nutzer einladen",

@@ -203,7 +203,9 @@
     "revertEmailChangeSuccessMessage": "The previous address is restored and every sign-in has ended. Sign in again with a sign-in link now.",
     "revertEmailChangeErrorMessage": "This link is invalid or has expired.",
     "revertEmailChangeConflictMessage": "Another account now uses the previous address. Contact the operator.",
-    "passwordReauthRequired": "For your security, sign in again and set the password within 10 minutes of doing so."
+    "passwordReauthRequired": "For your security, sign in again and set the password within 10 minutes of doing so.",
+    "confirmEmailChangePrompt": "Should your account use {email} from now on? This ends all other sign-ins.",
+    "confirmEmailChangeButton": "Confirm address"
   },
   "admin": {
     "inviteButton": "Invite user",
