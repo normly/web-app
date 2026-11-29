@@ -1112,6 +1112,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Acceptance test:** A series of wrong passwords for one account is followed by a refusal of the correct one; a series of reset requests for one address delivers only the permitted number of mails; two registrations of the same address, one of them in capitals, give identical responses and one account.
 
+### REQ-SEC-007 — Password policy
+
+**Statement:** A password someone chooses at registration, through a password reset or as a change in the profile has at least 12 and at most 128 characters, counted after Unicode NFC normalisation. It is not on a list of common passwords that is bundled with the service, regardless of case. It is not one character repeated, and not the account's email address or the part of it before the `@`. There are no composition rules (NIST SP 800-63B). The server decides. A refused password is answered with 422 and one of the codes `password_too_short`, `password_too_long`, `password_too_common` or `password_matches_email`. A refusal through a reset link leaves the link usable. The frontend states the rule next to every field for a new password and explains each code in German and English. Sign-in does not apply the rule, so an account from before it keeps working until its owner next sets a password. Every character of the password counts: the stored hash is bcrypt over a SHA-256 digest of the password, and its prefix names the scheme. A hash without that prefix is checked as plain bcrypt, as stored before.
+
+**Rationale:** An empty or one-letter password can be guessed in a few attempts, and the limits of REQ-SEC-006 only slow guessing down. Length and a list of common passwords protect better than composition rules, which lead to predictable patterns. The upper limit protects the password hasher from very large inputs. bcrypt alone ignores everything after the 72nd byte, so two long passwords with the same beginning would count as the same one. The list is bundled because the service does not ask external services at runtime.
+
+**Acceptance criteria:** Registration, password reset and password change each answer 422 with the matching code for an empty, a too short, a too long and a common password, and for the account's own address; a password of exactly 12 and one of 128 characters is accepted; a reset link stays usable after a refusal; an account with a short password from before the rule still signs in; two passwords that differ only after the 72nd byte are different passwords; the list's origin and license are documented next to it.
+
+**Acceptance test:** Registering with `""`, `"a"` or `"password1234"` is refused with 422 and the matching code, and no account is created; a password of more than 72 bytes no longer signs in once its last character is changed.
+
 ## 3.14 Protected display and offline use
 
 This section defines requirements for the display of licensed full texts. The goal is that content is fully usable within the application — also offline — without this producing copies that can be passed on. The protection works as a deterrent and through traceability, not absolutely; this limitation is deliberate and is to be stated openly towards publishers.
