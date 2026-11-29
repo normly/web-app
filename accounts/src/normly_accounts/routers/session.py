@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
@@ -13,13 +13,10 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountSessionRepository,
 )
 
-from normly_accounts.dependencies import get_session
+from normly_accounts.dependencies import get_session, is_past_max_age, sliding_expiry
 from normly_accounts.schemas import SessionValidationResponse
 
 session_router = APIRouter(prefix="/v1/accounts", tags=["session"])
-
-_SESSION_LIFETIME = timedelta(days=30)
-
 
 _BEARER_PREFIX = "Bearer "
 
@@ -45,11 +42,12 @@ def validate_session(
 
     session_repo = PostgresAccountSessionRepository(session)
     account_session = session_repo.get_session_by_token(session_token)
-    if account_session is None:
+    now = datetime.now(timezone.utc)
+    if account_session is None or is_past_max_age(account_session, now):
         raise HTTPException(status_code=401, detail="invalid or expired session")
 
     extended = session_repo.extend_session(
-        account_session.id, datetime.now(timezone.utc) + _SESSION_LIFETIME
+        account_session.id, sliding_expiry(account_session, now)
     )
     if not extended:
         # Deleted between lookup and update (block, invitation reset): the

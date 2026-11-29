@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Enum
@@ -41,6 +41,8 @@ class AccountTokenPurpose(str, Enum):
     EMAIL_VERIFICATION = "email_verification"
     MAGIC_LINK = "magic_link"
     EMAIL_CHANGE = "email_change"
+    # Sent to the previous address after an email change: restores it.
+    EMAIL_REVERT = "email_revert"
 
 
 class Role(str, Enum):
@@ -1483,7 +1485,11 @@ class AccountSessionRepository(Protocol):
 
     def delete_sessions_expired_before(self, cutoff: datetime) -> int: ...
 
-    def delete_sessions_for_account(self, account_id: uuid.UUID) -> int: ...
+    def delete_sessions_for_account(
+        self, account_id: uuid.UUID, *, except_session_id: uuid.UUID | None = None
+    ) -> int:
+        """Deletes the account's sessions, keeping `except_session_id` if given."""
+        ...
 
 
 class AccountTokenRepository(Protocol):
@@ -1502,9 +1508,10 @@ class AccountTokenRepository(Protocol):
     requested — otherwise anyone could conjure an account for any address they
     can type without proving they can read that mailbox. `create_token`
     therefore takes exactly one of `account_id` and `email`; passing both or
-    neither is a programming error and raises `ValueError`. The exception is
+    neither is a programming error and raises `ValueError`. The exceptions are
     `EMAIL_CHANGE`, which needs both: the account to change and the pending
-    address, bound server-side so the confirm link cannot redirect the change.
+    address, bound server-side so the confirm link cannot redirect the change;
+    and `EMAIL_REVERT`, which carries the account and the address it restores.
     """
 
     def create_token(
@@ -1523,8 +1530,14 @@ class AccountTokenRepository(Protocol):
         """An unused, unexpired token without locking it; consume_token still decides."""
         ...
 
-    def delete_for_account(self, account_id: uuid.UUID) -> int:
-        """Deletes every token bound to the account; returns the rows deleted."""
+    def delete_for_account(
+        self, account_id: uuid.UUID, *,
+        purposes: Collection[AccountTokenPurpose] | None = None,
+    ) -> int:
+        """
+        Deletes the tokens bound to the account, all of them or only those of
+        `purposes`; returns the rows deleted.
+        """
         ...
 
     def delete_tokens_done_before(self, cutoff: datetime) -> int:

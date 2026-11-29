@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 normly contributors
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/lib/i18n/provider";
 import { ConfirmEmailChangeContent } from "@/app/confirm-email-change/confirm-email-change-content";
@@ -18,7 +18,7 @@ describe("ConfirmEmailChangeContent", () => {
     global.fetch = originalFetch;
   });
 
-  it("confirms the change on mount and shows a success message", async () => {
+  it("confirms the change only on click and then shows a success message", async () => {
     global.fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ status: "email_changed" }), { status: 200 }),
     );
@@ -28,11 +28,19 @@ describe("ConfirmEmailChangeContent", () => {
         <ConfirmEmailChangeContent />
       </LocaleProvider>,
     );
+    // Mail scanners open links; only a person's click may confirm.
+    expect(
+      screen.getByText(
+        "Soll dein Konto künftig new@example.de verwenden? Dabei enden alle anderen Anmeldungen.",
+      ),
+    ).toBeInTheDocument();
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Adresse bestätigen" }));
 
     await waitFor(() =>
       expect(
         screen.getByText(
-          "Deine E-Mail-Adresse wurde geändert. Du kannst dich jetzt mit der neuen Adresse anmelden.",
+          "Deine E-Mail-Adresse wurde geändert. Alle anderen Anmeldungen wurden beendet. Du kannst dich jetzt mit der neuen Adresse anmelden.",
         ),
       ).toBeInTheDocument(),
     );
@@ -50,6 +58,7 @@ describe("ConfirmEmailChangeContent", () => {
         <ConfirmEmailChangeContent />
       </LocaleProvider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Adresse bestätigen" }));
 
     await waitFor(() =>
       expect(screen.getByText("Dieser Bestätigungslink ist ungültig oder abgelaufen.")).toBeInTheDocument(),

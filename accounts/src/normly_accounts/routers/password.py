@@ -6,10 +6,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from normly_core.graph.domain import Account
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
 
-from normly_accounts.dependencies import get_current_account, get_session
+from normly_accounts.credentials import end_other_sign_ins, require_recent_sign_in
+from normly_accounts.dependencies import CurrentAuth, get_current_auth, get_session
 from normly_accounts.schemas import SetPasswordRequest
 from normly_accounts.security import hash_password, verify_password
 
@@ -18,20 +18,26 @@ password_router = APIRouter(prefix="/v1/accounts", tags=["password"])
 
 @password_router.post("/password")
 def set_password(
-    payload: SetPasswordRequest, account: Account = Depends(get_current_account),
+    payload: SetPasswordRequest, auth: CurrentAuth = Depends(get_current_auth),
     session: Session = Depends(get_session),
 ) -> dict:
+    account = auth.account
     if account.password_hash is not None:
         if payload.current_password is None or not verify_password(
             payload.current_password, account.password_hash
         ):
             raise HTTPException(status_code=401, detail="current password is incorrect")
-    # else: passwordless account (Google/magic-link) -- the valid session
-    # itself already proved identity, nothing to compare the new password
-    # against.
+    else:
+        # Passwordless account (Google/magic-link): nothing to compare
+        # against, so the sign-in must be fresh. Otherwise an old session
+        # could set a password and then pass every password check with it.
+        require_recent_sign_in(auth.account_session)
 
     PostgresAccountRepository(session).set_password_hash(
         account.id, hash_password(payload.new_password)
     )
+    # A new password ends every other way in, so a session someone else
+    # holds ends with it (REQ-SEC-005); this request's own session stays.
+    end_other_sign_ins(session, account.id, keep_session_id=auth.account_session.id)
     session.commit()
     return {"status": "password_set"}

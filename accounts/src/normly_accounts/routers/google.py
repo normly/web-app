@@ -20,6 +20,7 @@ from normly_core.graph.postgres.repositories import (
     PostgresOAuthStateRepository,
 )
 
+from normly_accounts.credentials import reset_credentials
 from normly_accounts.dependencies import get_google_oauth_client, get_session
 from normly_accounts.google_oauth import GoogleOAuthClient
 from normly_accounts.routers.login import _create_session_response
@@ -111,6 +112,14 @@ def google_callback(
                     status_code=400, detail="Google account email is not verified"
                 )
             account = existing
+            if existing.email_verified_at is None:
+                # Google proves the mailbox of an account whose registrant
+                # never did; that registrant may not be its owner. Their way
+                # in goes before the link is made, as on a magic-link sign-in
+                # (ADR-030, REQ-SEC-005). Lock order: account row first.
+                locked_existing = account_repo.lock_account(existing.id)
+                if locked_existing is not None and locked_existing.email_verified_at is None:
+                    reset_credentials(session, existing.id)
         else:
             # No account to take over, so an unverified address is harmless
             # here: it can only create a new Google-only account reachable

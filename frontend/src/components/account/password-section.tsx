@@ -13,7 +13,9 @@ export function PasswordSection() {
   const { t } = useTranslation();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
-  const [status, setStatus] = React.useState<"idle" | "success" | "error">("idle");
+  const [status, setStatus] = React.useState<"idle" | "success" | "reauthRequired" | "error">(
+    "idle",
+  );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const submit = async (event: React.FormEvent) => {
@@ -27,11 +29,15 @@ export function PasswordSection() {
           current_password: currentPassword || null, new_password: newPassword,
         }),
       });
-      setStatus(response.ok ? "success" : "error");
       if (response.ok) {
+        setStatus("success");
         setCurrentPassword("");
         setNewPassword("");
+        return;
       }
+      // An account without a password sets one only after a fresh sign-in.
+      const body = await response.json().catch(() => ({}));
+      setStatus(body.detail === "reauthentication_required" ? "reauthRequired" : "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -57,6 +63,9 @@ export function PasswordSection() {
         </label>
         {status === "success" && (
           <p className="text-sm">{t("account.passwordChangedMessage")}</p>
+        )}
+        {status === "reauthRequired" && (
+          <p className="text-sm text-destructive">{t("account.passwordReauthRequired")}</p>
         )}
         {status === "error" && (
           <p className="text-sm text-destructive">{t("account.passwordChangeError")}</p>

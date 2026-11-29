@@ -45,7 +45,10 @@ def test_full_account_profile_lifecycle(client, email_sender):
 
     # 4. Request and confirm an email change.
     email_change = client.post(
-        "/v1/accounts/email/change", json={"new_email": "lifecycle-new@example.de"},
+        "/v1/accounts/email/change", json={
+            "new_email": "lifecycle-new@example.de",
+            "current_password": "correct horse battery staple",
+        },
         headers=headers,
     )
     assert email_change.status_code == 200
@@ -56,7 +59,7 @@ def test_full_account_profile_lifecycle(client, email_sender):
     token = re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
     confirm = client.get(
         "/v1/accounts/email/confirm",
-        params={"token": token, "email": "lifecycle-new@example.de"},
+        params={"token": token, "email": "lifecycle-new@example.de"}, headers=headers,
     )
     assert confirm.status_code == 200
 

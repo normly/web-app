@@ -123,3 +123,16 @@ def test_delete_sessions_for_account(db_session):
     sessions = PostgresAccountSessionRepository(db_session)
     assert sessions.delete_sessions_for_account(admin.id) == 1
     assert sessions.get_session_by_token("s-admin") is None
+
+
+def test_delete_sessions_for_account_can_keep_one(db_session):
+    admin, _, _, _ = _seed(db_session)
+    sessions = PostgresAccountSessionRepository(db_session)
+    [kept] = sessions.list_sessions_for_account(admin.id)
+    sessions.create_session(
+        account_id=admin.id, session_token="s-admin-2", created_at=NOW,
+        expires_at=NOW + timedelta(days=1),
+    )
+
+    assert sessions.delete_sessions_for_account(admin.id, except_session_id=kept.id) == 1
+    assert [s.id for s in sessions.list_sessions_for_account(admin.id)] == [kept.id]

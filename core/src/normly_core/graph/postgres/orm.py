@@ -563,8 +563,9 @@ class AccountTokenORM(Base):
         # An email_change token carries the account and the pending address
         # (0042); every other purpose exactly one of the two (0014).
         sa.CheckConstraint(
-            "(purpose = 'email_change' AND account_id IS NOT NULL)"
-            " OR (purpose <> 'email_change' AND (account_id IS NULL) != (email IS NULL))",
+            "(purpose IN ('email_change', 'email_revert') AND account_id IS NOT NULL)"
+            " OR (purpose NOT IN ('email_change', 'email_revert')"
+            " AND (account_id IS NULL) != (email IS NULL))",
             name="ck_account_token_account_or_email",
         ),
     )

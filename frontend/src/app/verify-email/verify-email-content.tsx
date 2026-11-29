@@ -5,18 +5,38 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
 
-type Status = "verifying" | "verified" | "invalid";
+type Status = "verifying" | "password" | "verified" | "blocked" | "invalid";
+
+async function postVerification(token: string, password?: string): Promise<Status | "wrong"> {
+  const response = await fetch("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(password === undefined ? { token } : { token, password }),
+  });
+  if (response.ok) return "verified";
+  const body = await response.json().catch(() => ({}));
+  // The link alone does not verify an account with a password: its password
+  // is asked for, and a mistyped one leaves the link usable (REQ-SEC-005).
+  if (body.detail === "password_required") return "password";
+  if (body.detail === "password_incorrect") return "wrong";
+  if (body.detail === "account_blocked") return "blocked";
+  return "invalid";
+}
 
 function VerifyEmailStatus() {
   const { t } = useTranslation();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
   const [status, setStatus] = React.useState<Status>(token ? "verifying" : "invalid");
+  const [password, setPassword] = React.useState("");
+  const [passwordWrong, setPasswordWrong] = React.useState(false);
+  const [isVerifying, setIsVerifying] = React.useState(false);
   const [resendEmail, setResendEmail] = React.useState("");
   const [resendSent, setResendSent] = React.useState(false);
   const [isResending, setIsResending] = React.useState(false);
@@ -27,10 +47,9 @@ function VerifyEmailStatus() {
     if (hasRunRef.current) return;
     hasRunRef.current = true;
     let cancelled = false;
-    fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)
-      .then((response) => {
-        if (cancelled) return;
-        setStatus(response.ok ? "verified" : "invalid");
+    postVerification(token)
+      .then((result) => {
+        if (!cancelled) setStatus(result === "wrong" ? "password" : result);
       })
       .catch(() => {
         if (!cancelled) setStatus("invalid");
@@ -39,6 +58,20 @@ function VerifyEmailStatus() {
       cancelled = true;
     };
   }, [token]);
+
+  const submitPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsVerifying(true);
+    try {
+      const result = await postVerification(token, password);
+      setPasswordWrong(result === "wrong");
+      if (result !== "wrong") setStatus(result);
+    } catch {
+      setStatus("invalid");
+    } finally {
+      setIsVerifying(false);
+    }
+  };
 
   const submitResend = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -60,6 +93,40 @@ function VerifyEmailStatus() {
   }
   if (status === "verified") {
     return <p className="text-sm">{t("auth.verifiedMessage")}</p>;
+  }
+  if (status === "blocked") {
+    return <p className="text-sm text-destructive">{t("auth.accountBlocked")}</p>;
+  }
+  if (status === "password") {
+    return (
+      <div className="flex flex-col gap-3">
+        <form onSubmit={submitPassword} className="flex flex-col gap-3">
+          <p className="text-sm">{t("auth.verifyPasswordPrompt")}</p>
+          <label className="flex flex-col gap-1 text-sm">
+            {t("auth.passwordLabel")}
+            <Input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </label>
+          {passwordWrong && (
+            <p className="text-sm text-destructive">{t("auth.verifyPasswordIncorrect")}</p>
+          )}
+          <Button type="submit" disabled={isVerifying}>
+            {t("auth.verifyButton")}
+          </Button>
+        </form>
+        <p className="text-sm text-muted-foreground">
+          {t("auth.verifyNotYourAccountHint")}{" "}
+          <Link href="/login" className="font-medium text-primary hover:underline">
+            {t("auth.verifyGoToLoginLink")}
+          </Link>
+        </p>
+      </div>
+    );
   }
   if (resendSent) {
     return <p className="text-sm">{t("auth.resendVerificationSentMessage")}</p>;

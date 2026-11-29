@@ -7,6 +7,11 @@ import re
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
 
 
+def _change(new_email, **extra):
+    # The account's password, which a change request has to repeat.
+    return {"new_email": new_email, "current_password": "correct horse", **extra}
+
+
 def _register_and_authorize(client, email="owner@example.de"):
     response = client.post(
         "/v1/accounts/register", json={"email": email, "password": "correct horse"}
@@ -21,7 +26,7 @@ def test_requesting_an_email_change_sends_a_confirmation_to_the_new_address(
     headers = _register_and_authorize(client)
 
     response = client.post(
-        "/v1/accounts/email/change", json={"new_email": "new-address@example.de"},
+        "/v1/accounts/email/change", json=_change("new-address@example.de"),
         headers=headers,
     )
 
@@ -37,7 +42,7 @@ def test_email_change_body_contains_an_absolute_confirm_link_with_encoded_email(
     headers = _register_and_authorize(client)
 
     client.post(
-        "/v1/accounts/email/change", json={"new_email": "new+addr@example.de"},
+        "/v1/accounts/email/change", json=_change("new+addr@example.de"),
         headers=headers,
     )
 
@@ -55,7 +60,7 @@ def test_email_change_body_contains_an_absolute_confirm_link_with_encoded_email(
 def test_email_is_not_changed_until_the_link_is_confirmed(client, email_sender):
     headers = _register_and_authorize(client)
     client.post(
-        "/v1/accounts/email/change", json={"new_email": "pending@example.de"}, headers=headers,
+        "/v1/accounts/email/change", json=_change("pending@example.de"), headers=headers,
     )
 
     session_response = client.get("/v1/accounts/session", headers=headers)
@@ -66,12 +71,13 @@ def test_email_is_not_changed_until_the_link_is_confirmed(client, email_sender):
 def test_confirming_the_link_actually_changes_the_email(client, email_sender):
     headers = _register_and_authorize(client)
     client.post(
-        "/v1/accounts/email/change", json={"new_email": "confirmed@example.de"}, headers=headers,
+        "/v1/accounts/email/change", json=_change("confirmed@example.de"), headers=headers,
     )
     token = re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
 
     confirm_response = client.get(
-        f"/v1/accounts/email/confirm?token={token}&email=confirmed@example.de"
+        f"/v1/accounts/email/confirm?token={token}&email=confirmed@example.de",
+        headers=headers,
     )
 
     assert confirm_response.status_code == 200
@@ -86,7 +92,7 @@ def test_requesting_a_change_to_an_already_registered_email_returns_409(client):
     headers = _register_and_authorize(client, email="requester@example.de")
 
     response = client.post(
-        "/v1/accounts/email/change", json={"new_email": "taken@example.de"}, headers=headers,
+        "/v1/accounts/email/change", json=_change("taken@example.de"), headers=headers,
     )
 
     assert response.status_code == 409
@@ -102,7 +108,7 @@ def test_confirming_returns_409_when_the_address_is_claimed_after_the_pre_check(
     # moment later) while the address has genuinely already been claimed.
     headers = _register_and_authorize(client)
     client.post(
-        "/v1/accounts/email/change", json={"new_email": "racy@example.de"}, headers=headers,
+        "/v1/accounts/email/change", json=_change("racy@example.de"), headers=headers,
     )
     token = re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
     PostgresAccountRepository(db_session).create_account(
@@ -138,7 +144,7 @@ def test_email_change_mails_in_the_request_language(client, email_sender):
 
     client.post(
         "/v1/accounts/email/change",
-        json={"new_email": "changed-en@example.de", "locale": "en"}, headers=headers,
+        json=_change("changed-en@example.de", locale="en"), headers=headers,
     )
 
     mail = email_sender.sent[-1]
@@ -149,7 +155,7 @@ def test_email_change_mails_in_the_request_language(client, email_sender):
 # --- The pending address is bound to the token, never taken from the link ---
 
 def _request_change(client, email_sender, headers, new_email):
-    client.post("/v1/accounts/email/change", json={"new_email": new_email}, headers=headers)
+    client.post("/v1/accounts/email/change", json=_change(new_email), headers=headers)
     return re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
 
 
@@ -172,7 +178,7 @@ def test_confirming_without_the_address_in_the_link_uses_the_tokens(client, emai
     headers = _register_and_authorize(client)
     token = _request_change(client, email_sender, headers, "from-token@example.de")
 
-    response = client.get(f"/v1/accounts/email/confirm?token={token}")
+    response = client.get(f"/v1/accounts/email/confirm?token={token}", headers=headers)
 
     assert response.status_code == 200
     assert client.get("/v1/accounts/session", headers=headers).json()["email"] == "from-token@example.de"

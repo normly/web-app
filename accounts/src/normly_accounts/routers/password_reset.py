@@ -17,6 +17,7 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountTokenRepository,
 )
 
+from normly_accounts.credentials import end_other_sign_ins, reset_credentials
 from normly_accounts.dependencies import get_email_sender, get_session
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
@@ -76,14 +77,32 @@ def request_password_reset(
 def confirm_password_reset(
     payload: PasswordResetConfirmRequest, session: Session = Depends(get_session),
 ) -> dict:
-    token = PostgresAccountTokenRepository(session).consume_token(
-        payload.token, AccountTokenPurpose.PASSWORD_RESET
-    )
-    if token is None:
+    tokens = PostgresAccountTokenRepository(session)
+    pending = tokens.find_unconsumed_token(payload.token, AccountTokenPurpose.PASSWORD_RESET)
+    if pending is None or pending.account_id is None:
+        raise HTTPException(status_code=400, detail="invalid or expired token")
+    # Lock order (ADR-030): account row before token rows.
+    account_repo = PostgresAccountRepository(session)
+    account = account_repo.lock_account(pending.account_id)
+    if account is None:
+        raise HTTPException(status_code=400, detail="invalid or expired token")
+    if account.blocked_at is not None:
+        # A link issued before the block must not set a password on a blocked
+        # account; refused without consuming it, like the other sign-in paths.
+        raise HTTPException(status_code=403, detail="account_blocked")
+    if tokens.consume_token(payload.token, AccountTokenPurpose.PASSWORD_RESET) is None:
         raise HTTPException(status_code=400, detail="invalid or expired token")
 
-    PostgresAccountRepository(session).set_password_hash(
-        token.account_id, hash_password(payload.new_password)
-    )
+    if account.email_verified_at is None:
+        # Following the link proves the mailbox only now. Whoever registered
+        # the address before may not be its owner: their way in goes, as on a
+        # magic-link sign-in (ADR-030), and the reset counts as verification.
+        reset_credentials(session, account.id)
+        account_repo.mark_email_verified(account.id, datetime.now(timezone.utc))
+    else:
+        # A reset is what someone does who fears another person holds the
+        # account: every session ends, not just the others (REQ-SEC-005).
+        end_other_sign_ins(session, account.id)
+    account_repo.set_password_hash(account.id, hash_password(payload.new_password))
     session.commit()
     return {"status": "password_changed"}

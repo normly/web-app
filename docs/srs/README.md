@@ -179,6 +179,7 @@ Split into chapters so that readers can read selectively instead of the whole do
 | [`REQ-SEC-002`](03-requirements.md#req-sec-002-key-management) | Key management | 3.13 |
 | [`REQ-SEC-003`](03-requirements.md#req-sec-003-publisher-specific-data-keys-and-cryptographic-erasure) | Publisher-specific data keys and cryptographic erasure | 3.13 |
 | [`REQ-SEC-004`](03-requirements.md#req-sec-004-protection-against-bulk-extraction) | Protection against bulk extraction | 3.13 |
+| [`REQ-SEC-005`](03-requirements.md#req-sec-005-ending-sign-ins-on-credential-and-address-changes) | Ending sign-ins on credential and address changes | 3.13 |
 
 ### REQ-DRM — Protected display and offline use
 

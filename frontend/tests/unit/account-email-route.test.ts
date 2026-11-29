@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/account/email/route";
 import { GET } from "@/app/api/account/email/confirm/route";
+import { POST as REVERT } from "@/app/api/account/email/revert/route";
 
 const originalFetch = global.fetch;
 
@@ -67,6 +68,22 @@ describe("GET /api/account/email/confirm", () => {
     );
   });
 
+  it("passes an account session on, so that it survives the change", async () => {
+    vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: "email_changed" }), { status: 200 }),
+    );
+
+    const request = new NextRequest(
+      "http://localhost/api/account/email/confirm?token=tok-1&email=new@example.de",
+      { headers: { cookie: "normly_account_session=acct-tok" } },
+    );
+    await GET(request);
+
+    const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(init.headers.Authorization).toBe("Bearer acct-tok");
+  });
+
   it("passes through a 400 for an invalid token", async () => {
     vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
     global.fetch = vi.fn().mockResolvedValue(
@@ -79,5 +96,32 @@ describe("GET /api/account/email/confirm", () => {
     const response = await GET(request);
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /api/account/email/revert", () => {
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.unstubAllEnvs();
+  });
+
+  it("forwards only the token and relays the status", async () => {
+    vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "an account already exists for this email" }), {
+        status: 409,
+      }),
+    );
+
+    const request = new NextRequest("http://localhost/api/account/email/revert", {
+      method: "POST", body: JSON.stringify({ token: "rev-1", extra: "ignored" }),
+      headers: { "content-type": "application/json" },
+    });
+    const response = await REVERT(request);
+
+    expect(response.status).toBe(409);
+    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe("http://accounts.internal/v1/accounts/email/revert");
+    expect(JSON.parse(init.body)).toEqual({ token: "rev-1" });
   });
 });

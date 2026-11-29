@@ -29,6 +29,7 @@ def test_openapi_schema_documents_every_v1_endpoint(client):
         "/v1/accounts/avatar",
         "/v1/accounts/email/change",
         "/v1/accounts/email/confirm",
+        "/v1/accounts/email/revert",
         "/v1/accounts/me",
         "/v1/accounts/export",
         "/v1/accounts/watchlist",
@@ -95,7 +96,10 @@ def test_full_email_password_lifecycle(client, db_session):
             AccountTokenORM.purpose == AccountTokenPurpose.EMAIL_VERIFICATION,
         )
     ).scalar_one()
-    verify = client.get("/v1/accounts/verify-email", params={"token": verify_row.token})
+    verify = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": verify_row.token, "password": "first password here"},
+    )
     assert verify.status_code == 200
 
     logout = client.post("/v1/accounts/logout", json={"session_token": token})
