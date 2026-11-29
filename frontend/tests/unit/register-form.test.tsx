@@ -59,4 +59,34 @@ describe("RegisterForm", () => {
       screen.queryByText("Das hat leider nicht funktioniert. Bitte versuche es erneut."),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    ["password_too_short", "The password is too short. It needs at least 12 characters."],
+    ["password_too_long", "The password is too long. It may have at most 128 characters."],
+    ["password_too_common", "This password is too common and easy to guess. Choose a different one."],
+    ["password_matches_email", "The password must not be your email address."],
+  ])("explains the refusal %s in English", async (code, message) => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: code }), { status: 422 }),
+    );
+    render(
+      <LocaleProvider initialLocale="en">
+        <RegisterForm />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription(
+      /At least 12 and at most 128 characters, not a common password and not your email address/,
+    );
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "a@example.org" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "a password of some sort" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => expect(screen.getByText(message)).toBeInTheDocument());
+    expect(screen.queryByText("That didn't work. Please try again.")).not.toBeInTheDocument();
+  });
 });
