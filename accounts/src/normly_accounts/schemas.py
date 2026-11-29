@@ -56,6 +56,13 @@ class PasswordResetRequestRequest(BaseModel):
     locale: Locale = "de"
 
 
+class VerifyEmailRequest(BaseModel):
+    token: str
+    # Required when the account has a password: the link alone cannot tell
+    # the registrant from the owner of a mailbox someone else registered.
+    password: str | None = None
+
+
 class VerifyEmailResendRequest(BaseModel):
     email: EmailStr
     locale: Locale = "de"
@@ -68,7 +75,13 @@ class PasswordResetConfirmRequest(BaseModel):
 
 class EmailChangeRequest(BaseModel):
     new_email: EmailStr
+    # Required when the account has a password (REQ-SEC-005).
+    current_password: str | None = None
     locale: Locale = "de"
+
+
+class EmailRevertRequest(BaseModel):
+    token: str
 
 
 class MagicLinkRequestRequest(BaseModel):

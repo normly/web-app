@@ -5,12 +5,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from normly_core.graph.domain import Account
+from normly_core.graph.domain import Account, AccountSession
 from normly_core.graph.postgres.repositories import (
     PostgresAccountRepository,
     PostgresAccountSessionRepository,
@@ -30,10 +31,17 @@ def get_session(request: Request) -> Iterator[Session]:
         session.commit()
 
 
-def get_current_account(
+@dataclass(frozen=True)
+class CurrentAuth:
+    """The signed-in account and the session this request came with."""
+    account: Account
+    account_session: AccountSession
+
+
+def get_current_auth(
     authorization: str | None = Header(default=None),
     session: Session = Depends(get_session),
-) -> Account:
+) -> CurrentAuth:
     if authorization is None or not authorization.startswith(_BEARER_PREFIX):
         raise HTTPException(status_code=401, detail="invalid or expired session")
     session_token = authorization[len(_BEARER_PREFIX):]
@@ -64,7 +72,11 @@ def get_current_account(
         # in the moment between the block and that deletion.
         raise HTTPException(status_code=401, detail="invalid or expired session")
     session.commit()
-    return account
+    return CurrentAuth(account=account, account_session=account_session)
+
+
+def get_current_account(auth: CurrentAuth = Depends(get_current_auth)) -> Account:
+    return auth.account
 
 
 def require_capability(key: str):

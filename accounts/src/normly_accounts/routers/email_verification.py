@@ -16,11 +16,13 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountTokenRepository,
 )
 
+from normly_accounts.credentials import end_other_sign_ins, reset_credentials
 from normly_accounts.dependencies import get_email_sender, get_session
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
-from normly_accounts.schemas import VerifyEmailResendRequest
-from normly_accounts.security import generate_token
+from normly_accounts.routers.login import _create_session_response
+from normly_accounts.schemas import SessionResponse, VerifyEmailRequest, VerifyEmailResendRequest
+from normly_accounts.security import generate_token, verify_password
 
 logger = logging.getLogger(__name__)
 
@@ -33,19 +35,46 @@ def _public_base_url() -> str:
     return os.environ.get("NORMLY_PUBLIC_BASE_URL", "http://localhost:3000")
 
 
-@email_verification_router.get("/verify-email")
-def verify_email(token: str, session: Session = Depends(get_session)) -> dict:
-    consumed = PostgresAccountTokenRepository(session).consume_token(
-        token, AccountTokenPurpose.EMAIL_VERIFICATION
-    )
-    if consumed is None:
+@email_verification_router.post("/verify-email", response_model=SessionResponse)
+def verify_email(
+    payload: VerifyEmailRequest, session: Session = Depends(get_session),
+) -> SessionResponse:
+    tokens = PostgresAccountTokenRepository(session)
+    pending = tokens.find_unconsumed_token(payload.token, AccountTokenPurpose.EMAIL_VERIFICATION)
+    if pending is None or pending.account_id is None:
+        raise HTTPException(status_code=400, detail="invalid or expired token")
+    # Lock order (ADR-030): account row before token rows.
+    account_repo = PostgresAccountRepository(session)
+    account = account_repo.lock_account(pending.account_id)
+    if account is None:
+        raise HTTPException(status_code=400, detail="invalid or expired token")
+    if account.blocked_at is not None:
+        raise HTTPException(status_code=403, detail="account_blocked")
+    # The link proves the mailbox, not that its owner registered the account.
+    # Only the password ties the two together; without it, the owner of a
+    # mailbox someone else registered takes the password-reset path, which
+    # removes the registrant's way in (REQ-SEC-005). Checked before the token
+    # is consumed, so a mistyped password leaves the link usable.
+    if account.password_hash is not None:
+        if payload.password is None:
+            raise HTTPException(status_code=401, detail="password_required")
+        if not verify_password(payload.password, account.password_hash):
+            raise HTTPException(status_code=401, detail="password_incorrect")
+    if tokens.consume_token(payload.token, AccountTokenPurpose.EMAIL_VERIFICATION) is None:
         raise HTTPException(status_code=400, detail="invalid or expired token")
 
-    PostgresAccountRepository(session).mark_email_verified(
-        consumed.account_id, datetime.now(timezone.utc)
-    )
-    session.commit()
-    return {"status": "email_verified"}
+    if account.email_verified_at is None:
+        if account.password_hash is None:
+            # A passwordless unverified account was created by a Google
+            # identity that asserted this address without proving it. The
+            # mailbox owner takes it over, as on a magic-link sign-in (ADR-030).
+            reset_credentials(session, account.id)
+        else:
+            # Sessions from before the proof end; the response signs in anew.
+            end_other_sign_ins(session, account.id)
+        account_repo.mark_email_verified(account.id, datetime.now(timezone.utc))
+    account = account_repo.get_account_by_id(account.id)
+    return _create_session_response(account, session)
 
 
 @email_verification_router.post("/verify-email/resend")
