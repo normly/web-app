@@ -73,7 +73,8 @@ test.describe("account management", () => {
     await page.getByRole("button", { name: "Passwort ändern" }).click();
     await expect(page.getByText("Dein Passwort wurde geändert.")).toBeVisible();
 
-    await page.request.post("/api/auth/logout");
+    // APIRequestContext sends no Origin; the BFF refuses mutations without one.
+    await page.request.post("/api/auth/logout", { headers: { origin: "http://localhost:3000" } });
     await page.goto("/");
     await page.getByRole("link", { name: "Anmelden" }).click();
     await page.getByLabel("E-Mail-Adresse").fill(email);
