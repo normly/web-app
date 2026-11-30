@@ -4,26 +4,31 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { backendPath, InvalidPathSegmentError } from "@/lib/backend-path";
 import { readSessionCookies } from "@/lib/session-cookies";
 
 type Context = { params: Promise<{ path: string[] }> };
 
 // One pass-through for the whole admin API: the accounts service checks the
-// role on every request, so this route only forwards the session. Segments
-// are encoded one by one and dot segments are refused, so a path can never
-// leave /v1/admin/.
+// role on every request, so this route only forwards the session.
+// backendPath() encodes every segment and refuses empty and dot segments and
+// separators inside one, so a path can never leave /v1/admin/.
 async function proxy(request: NextRequest, { params }: Context): Promise<NextResponse> {
   const { accountSessionToken } = readSessionCookies(request);
   if (!accountSessionToken) {
     return NextResponse.json({ detail: "not authenticated" }, { status: 401 });
   }
   const { path } = await params;
-  if (path.some((segment) => segment === "" || segment === "." || segment === "..")) {
-    return NextResponse.json({ detail: "invalid path" }, { status: 400 });
+  let adminPath: string;
+  try {
+    adminPath = backendPath("v1", "admin", ...path);
+  } catch (error) {
+    if (error instanceof InvalidPathSegmentError) {
+      return NextResponse.json({ detail: "invalid path" }, { status: 400 });
+    }
+    throw error;
   }
-  const url =
-    `${getBackendUrls().accounts}/v1/admin/${path.map(encodeURIComponent).join("/")}`
-    + request.nextUrl.search;
+  const url = getBackendUrls().accounts + adminPath + request.nextUrl.search;
 
   const headers: Record<string, string> = { Authorization: `Bearer ${accountSessionToken}` };
   const init: RequestInit = { method: request.method, headers, cache: "no-store" };

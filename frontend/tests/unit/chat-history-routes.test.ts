@@ -24,7 +24,7 @@ function requestWithCaller(url: string, cookie: string): NextRequest {
 }
 
 const MESSAGES_BODY = {
-  session_id: "sess-1",
+  session_id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d",
   session_token: "chat-tok-1",
   title: "Titel",
   messages: [],
@@ -41,8 +41,8 @@ describe("GET /api/chat/sessions/[id]/messages", () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(MESSAGES_BODY), { status: 200 }));
 
     const response = await getMessages(
-      request("http://localhost/api/chat/sessions/sess-1/messages", "normly_account_session=acct"),
-      { params: Promise.resolve({ id: "sess-1" }) },
+      request("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/messages", "normly_account_session=acct"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     expect(response.status).toBe(200);
@@ -51,7 +51,7 @@ describe("GET /api/chat/sessions/[id]/messages", () => {
     expect(body.title).toBe("Titel");
     expect(response.cookies.get("normly_session")?.value).toBe("chat-tok-1");
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toBe("http://chat.internal/v1/chat/sessions/sess-1/messages");
+    expect(url).toBe("http://chat.internal/v1/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/messages");
     expect(init.headers.Authorization).toBe("Bearer acct");
   });
 
@@ -60,8 +60,8 @@ describe("GET /api/chat/sessions/[id]/messages", () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(MESSAGES_BODY), { status: 200 }));
 
     await getMessages(
-      requestWithCaller("http://localhost/api/chat/sessions/sess-1/messages", "normly_account_session=acct"),
-      { params: Promise.resolve({ id: "sess-1" }) },
+      requestWithCaller("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/messages", "normly_account_session=acct"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
@@ -74,11 +74,11 @@ describe("GET /api/chat/sessions/[id]/messages", () => {
     vi.stubEnv("NORMLY_CHAT_BASE_URL", "http://chat.internal");
     global.fetch = vi
       .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ session_id: "sess-1", messages: [] }), { status: 200 }));
+      .mockResolvedValue(new Response(JSON.stringify({ session_id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d", messages: [] }), { status: 200 }));
 
     const response = await getMessages(
-      request("http://localhost/api/chat/sessions/sess-1/messages", "normly_account_session=acct; normly_session=stale"),
-      { params: Promise.resolve({ id: "sess-1" }) },
+      request("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/messages", "normly_account_session=acct; normly_session=stale"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     expect(response.status).toBe(502);
@@ -101,7 +101,7 @@ describe("GET /api/chat/sessions/[id]/messages", () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "nope" }), { status: 404 }));
     const response = await getMessages(
       request("http://localhost/api/chat/sessions/x/messages", "normly_account_session=acct"),
-      { params: Promise.resolve({ id: "x" }) },
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
     expect(response.status).toBe(404);
     expect(response.cookies.get("normly_session")).toBeUndefined();
@@ -119,13 +119,13 @@ describe("POST /api/chat/sessions/[id]/title", () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ title: "T" }), { status: 200 }));
 
     const response = await postTitle(
-      request("http://localhost/api/chat/sessions/sess-1/title", "normly_account_session=acct", "POST"),
-      { params: Promise.resolve({ id: "sess-1" }) },
+      request("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/title", "normly_account_session=acct", "POST"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     expect(await response.json()).toEqual({ title: "T" });
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toBe("http://chat.internal/v1/chat/sessions/sess-1/title");
+    expect(url).toBe("http://chat.internal/v1/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/title");
     expect(init.method).toBe("POST");
     expect(init.headers.Authorization).toBe("Bearer acct");
   });
@@ -153,7 +153,7 @@ describe("GET /api/chat/current", () => {
           new Response(
             JSON.stringify([
               { id: "other", session_token: "chat-tok-0" },
-              { id: "sess-1", session_token: "chat-tok-1" },
+              { id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d", session_token: "chat-tok-1" },
             ]),
             { status: 200 },
           ),
@@ -168,12 +168,12 @@ describe("GET /api/chat/current", () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.session_id).toBe("sess-1");
+    expect(body.session_id).toBe("5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d");
     expect(body.session_token).toBeUndefined();
     const urls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map(([u]) => u);
     expect(urls).toEqual([
       "http://chat.internal/v1/chat/sessions",
-      "http://chat.internal/v1/chat/sessions/sess-1/messages",
+      "http://chat.internal/v1/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/messages",
     ]);
   });
 
@@ -182,7 +182,7 @@ describe("GET /api/chat/current", () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url === "http://chat.internal/v1/chat/sessions") {
         return Promise.resolve(
-          new Response(JSON.stringify([{ id: "sess-1", session_token: "chat-tok-1" }]), { status: 200 }),
+          new Response(JSON.stringify([{ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d", session_token: "chat-tok-1" }]), { status: 200 }),
         );
       }
       return Promise.resolve(new Response(JSON.stringify(MESSAGES_BODY), { status: 200 }));
