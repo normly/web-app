@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
-import { readSessionCookies } from "@/lib/session-cookies";
+import { clearAccountSessionCookie, readSessionCookies } from "@/lib/session-cookies";
 
 // accounts/'s POST /v1/accounts/logout (see
 // accounts/src/normly_accounts/routers/login.py) takes the token to revoke
@@ -27,6 +27,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.delete("normly_account_session");
+  clearAccountSessionCookie(response);
   return response;
 }

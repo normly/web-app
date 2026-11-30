@@ -2,6 +2,8 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { checkMutatingRequest, isProtectedRequest } from "@/lib/request-origin";
+import { expireLegacySessionCookies, hasAccountSessionCookie } from "@/lib/session-cookies";
 
 // Deliberately NOT `import { randomUUID } from "crypto"` -- Node's crypto
 // module is not supported in the Edge Runtime middleware actually executes
@@ -23,15 +25,24 @@ const ANON_ID_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 // inspect and set a cookie ahead of every request uniformly, regardless of
 // which page is hit first.
 export function middleware(request: NextRequest): NextResponse {
+  // Every state-changing /api request, with or without a session, must come
+  // from the instance's own pages (REQ-SEC-008).
+  if (isProtectedRequest(request)) {
+    const check = checkMutatingRequest(request);
+    if (!check.ok) {
+      return NextResponse.json({ detail: check.detail }, { status: check.status });
+    }
+  }
   // UX only: without a session the admin page cannot show anything. The
   // accounts service checks the role on every admin request regardless.
   if (
     request.nextUrl.pathname.startsWith("/admin")
-    && !request.cookies.get("normly_account_session")
+    && !hasAccountSessionCookie(request)
   ) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
   const response = NextResponse.next();
+  expireLegacySessionCookies(request, response);
   if (!request.cookies.get(ANON_ID_COOKIE)) {
     response.cookies.set(ANON_ID_COOKIE, crypto.randomUUID(), {
       httpOnly: true,

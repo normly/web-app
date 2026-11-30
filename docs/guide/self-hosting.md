@@ -79,6 +79,10 @@ Point the instance at managed services instead of the bundled ones:
 - `COMPOSE_PROFILES=edge`, `NORMLY_PUBLIC_HOST=app.example.org`,
   `NORMLY_PUBLIC_BASE_URL=https://app.example.org`,
   `NORMLY_FRONTEND_BIND=127.0.0.1` (Caddy is the only public entry point).
+  `NORMLY_PUBLIC_BASE_URL` must be the origin browsers use: the frontend
+  refuses state-changing requests from any other origin with 403. Compose
+  falls back to `http://localhost:3000` when it is unset, so a forgotten
+  value shows up as sign-in and every other change failing with 403.
 - `NORMLY_DATABASE_URL=postgresql+psycopg://…?sslmode=require` on a
   PostgreSQL 16+ with the `vector` extension available. The target
   database must already exist (the migration creates tables, not the

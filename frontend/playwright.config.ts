@@ -8,6 +8,8 @@ export default defineConfig({
   testDir: "./tests/e2e",
   webServer: {
     command: "npm run build && npm run start",
+    // State-changing /api requests must come from this origin (REQ-SEC-008).
+    env: { NORMLY_PUBLIC_BASE_URL: "http://localhost:3000" },
     url: "http://localhost:3000",
     reuseExistingServer: false,
     timeout: 120_000,
