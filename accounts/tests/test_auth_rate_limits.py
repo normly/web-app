@@ -168,7 +168,7 @@ def test_registrations_are_limited_per_client_address(client):
 
     codes = [
         client.post("/v1/accounts/register", headers=headers,
-                    json={"email": f"bulk{i}@example.de", "password": "correct horse"}).status_code
+                    json={"email": f"bulk{i}@example.de", "password": "correct horse stable"}).status_code
         for i in range(3)
     ]
 

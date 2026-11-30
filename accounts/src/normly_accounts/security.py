@@ -3,17 +3,39 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import secrets
 
 import bcrypt
 
 
+# bcrypt reads at most 72 bytes of its input and ignores the rest, so the
+# password is reduced to a fixed-size digest first: every character counts,
+# whatever the length (REQ-SEC-007). Base64 keeps the digest free of NUL
+# bytes, which bcrypt would also stop at. The prefix names the scheme; a hash
+# without it is the plain bcrypt that accounts stored before, and is still
+# checked that way until its owner next sets a password.
+_SCHEME = "sha256-bcrypt$"
+
+
+def _digest(password: str) -> bytes:
+    return base64.b64encode(hashlib.sha256(password.encode("utf-8")).digest())
+
+
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return _SCHEME + bcrypt.hashpw(_digest(password), bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+    # Exactly one bcrypt check either way, so both schemes cost the same.
+    if password_hash.startswith(_SCHEME):
+        stored = password_hash.removeprefix(_SCHEME).encode("utf-8")
+        return bcrypt.checkpw(_digest(password), stored)
+    # Cut to bcrypt's 72 bytes here, as bcrypt 4 does by itself; bcrypt 5
+    # refuses a longer input instead.
+    legacy_input = password.encode("utf-8")[:72]
+    return bcrypt.checkpw(legacy_input, password_hash.encode("utf-8"))
 
 
 def generate_token() -> str:

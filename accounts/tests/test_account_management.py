@@ -17,7 +17,7 @@ from tests.admin_support import make_admin
 from tests.auth_support import register_and_sign_in
 
 
-def _register(client, email="delete-target@example.de", password="correct horse"):
+def _register(client, email="delete-target@example.de", password="correct horse stable"):
     response = register_and_sign_in(client, {"email": email, "password": password}
     )
     body = response.json()
@@ -35,10 +35,10 @@ def test_deleting_a_password_account_requires_the_password(client):
 
 
 def test_deleting_a_password_account_with_the_correct_password_succeeds(client):
-    headers = _register(client, password="correct horse")
+    headers = _register(client, password="correct horse stable")
 
     response = client.request(
-        "DELETE", "/v1/accounts/me", json={"password": "correct horse"}, headers=headers,
+        "DELETE", "/v1/accounts/me", json={"password": "correct horse stable"}, headers=headers,
     )
 
     assert response.status_code == 200
@@ -58,11 +58,11 @@ def test_deleting_an_account_commits_before_the_response_is_returned(real_client
     test and the app happened to share one uncommitted Session (the bug in
     the old version of this test).
     """
-    headers = _register(real_client, email="commit-check-2@example.de", password="correct horse")
+    headers = _register(real_client, email="commit-check-2@example.de", password="correct horse stable")
     account_id = real_client.get("/v1/accounts/session", headers=headers).json()["account_id"]
 
     response = real_client.request(
-        "DELETE", "/v1/accounts/me", json={"password": "correct horse"}, headers=headers,
+        "DELETE", "/v1/accounts/me", json={"password": "correct horse stable"}, headers=headers,
     )
     assert response.status_code == 200
 

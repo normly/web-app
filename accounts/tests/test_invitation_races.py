@@ -62,7 +62,7 @@ def test_guarded_route_refuses_a_session_deleted_while_in_flight(client, db_sess
 def test_login_refuses_when_the_password_was_cleared_after_verification(
     client, db_session, monkeypatch,
 ):
-    account = make_account(db_session, "squatter@example.de", password="attacker pw",
+    account = make_account(db_session, "squatter@example.de", password="attacker passphrase",
                            role=Role.USER)
 
     def verify_then_concurrent_accept(password, password_hash):
@@ -73,7 +73,7 @@ def test_login_refuses_when_the_password_was_cleared_after_verification(
     monkeypatch.setattr(login_module, "verify_password", verify_then_concurrent_accept)
 
     response = client.post("/v1/accounts/login",
-                           json={"email": "squatter@example.de", "password": "attacker pw"})
+                           json={"email": "squatter@example.de", "password": "attacker passphrase"})
 
     assert (response.status_code, response.json()["detail"]) == (401, "invalid email or password")
     assert PostgresAccountSessionRepository(db_session).list_sessions_for_account(account.id) == []
@@ -130,11 +130,11 @@ def _committed_account(real_client, password: str):
 
 
 def test_in_flight_login_loses_against_a_concurrent_reset(real_client, migrated_engine):
-    email, account_id, _ = _committed_account(real_client, "attacker pw")
+    email, account_id, _ = _committed_account(real_client, "attacker passphrase")
 
     response = _commit_accept_reset_while_request_waits(
         migrated_engine, account_id,
-        lambda: real_client.post("/v1/accounts/login", json={"email": email, "password": "attacker pw"}),
+        lambda: real_client.post("/v1/accounts/login", json={"email": email, "password": "attacker passphrase"}),
     )
 
     assert response.status_code == 401
@@ -144,7 +144,7 @@ def test_in_flight_login_loses_against_a_concurrent_reset(real_client, migrated_
 
 
 def test_in_flight_session_request_loses_against_a_concurrent_reset(real_client, migrated_engine):
-    _, account_id, token = _committed_account(real_client, "attacker pw")
+    _, account_id, token = _committed_account(real_client, "attacker passphrase")
 
     response = _commit_accept_reset_while_request_waits(
         migrated_engine, account_id,
@@ -170,7 +170,7 @@ def test_a_request_never_sees_the_role_an_accept_commits_mid_flight(
     either keep the pre-accept role (accept waits for its session row) or be
     refused -- never act with the invited role on the squatter's session.
     """
-    _, account_id, token = _committed_account(real_client, "attacker pw")
+    _, account_id, token = _committed_account(real_client, "attacker passphrase")
     original = PostgresAccountRepository.get_account_by_id
     fired = threading.Event()
     accept_threads: list[threading.Thread] = []

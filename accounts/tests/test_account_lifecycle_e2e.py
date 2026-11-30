@@ -65,12 +65,12 @@ def test_full_account_profile_lifecycle(client, email_sender):
     # 5. Change the password.
     password_change = client.post(
         "/v1/accounts/password",
-        json={"current_password": "correct horse battery staple", "new_password": "new secret"},
+        json={"current_password": "correct horse battery staple", "new_password": "a new secret phrase"},
         headers=headers,
     )
     assert password_change.status_code == 200
     relogin = client.post(
-        "/v1/accounts/login", json={"email": "lifecycle-new@example.de", "password": "new secret"}
+        "/v1/accounts/login", json={"email": "lifecycle-new@example.de", "password": "a new secret phrase"}
     )
     assert relogin.status_code == 200
 
@@ -92,7 +92,7 @@ def test_full_account_profile_lifecycle(client, email_sender):
 
     # 8. Delete the account (needs the *new* password from step 5).
     delete = client.request(
-        "DELETE", "/v1/accounts/me", json={"password": "new secret"}, headers=headers,
+        "DELETE", "/v1/accounts/me", json={"password": "a new secret phrase"}, headers=headers,
     )
     assert delete.status_code == 200
 

@@ -83,7 +83,7 @@ def test_register_with_the_address_of_a_blocked_account_sends_nothing(
 
     response = client.post(
         "/v1/accounts/register",
-        json={"email": "blocked-reg@example.de", "password": "x"},
+        json={"email": "blocked-reg@example.de", "password": "blocked passphrase"},
     )
 
     assert response.json() == _NEUTRAL

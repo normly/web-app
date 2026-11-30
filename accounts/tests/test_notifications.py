@@ -13,7 +13,7 @@ from tests.auth_support import register_and_sign_in
 
 
 def _register_and_authorize(client, email="notifications@example.de"):
-    response = register_and_sign_in(client, {"email": email, "password": "correct horse"})
+    response = register_and_sign_in(client, {"email": email, "password": "correct horse stable"})
     body = response.json()
     return body["account"]["id"], {"Authorization": f"Bearer {body['session_token']}"}
 

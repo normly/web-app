@@ -19,6 +19,7 @@ from normly_core.graph.postgres.repositories import (
 
 from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_email_sender, get_session
+from normly_accounts.errors import PASSWORD_POLICY_RESPONSES
 from normly_accounts.mail_delivery import send_after_response
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
@@ -34,7 +35,9 @@ def _public_base_url() -> str:
     return os.environ.get("NORMLY_PUBLIC_BASE_URL", "http://localhost:3000")
 
 
-@registration_router.post("/register", response_model=RegisterResponse)
+@registration_router.post(
+    "/register", response_model=RegisterResponse, responses=PASSWORD_POLICY_RESPONSES,
+)
 def register(
     payload: RegisterRequest, background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),

@@ -7,9 +7,12 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, EmailStr
+from pydantic import AfterValidator, BaseModel, BeforeValidator, EmailStr, model_validator
+from pydantic_core import PydanticCustomError
 
 from normly_core.graph.domain import canonical_email
+
+from normly_accounts.password_policy import MATCHES_EMAIL, password_problem
 
 Locale = Literal["de", "en"]
 
@@ -22,10 +25,32 @@ CanonicalEmail = Annotated[
 ]
 
 
+def _keeps_password_policy(password: str) -> str:
+    problem = password_problem(password)
+    if problem is not None:
+        # The error type is the code the caller receives (errors.py); the
+        # password itself is never part of the error.
+        raise PydanticCustomError(problem, "the password does not meet the password policy")
+    return password
+
+
+# A password someone chooses: registration, reset and change all take this
+# type, so one rule covers every way a password is set (REQ-SEC-007). Sign-in
+# and the other password checks keep a plain str, so an account from before
+# the rule still signs in.
+NewPassword = Annotated[str, AfterValidator(_keeps_password_policy)]
+
+
 class RegisterRequest(BaseModel):
     email: CanonicalEmail
-    password: str
+    password: NewPassword
     locale: Locale = "de"
+
+    @model_validator(mode="after")
+    def _password_is_not_the_address(self) -> RegisterRequest:
+        if password_problem(self.password, email=self.email) == MATCHES_EMAIL:
+            raise PydanticCustomError(MATCHES_EMAIL, "the password is the email address")
+        return self
 
 
 class RegisterResponse(BaseModel):
@@ -86,7 +111,7 @@ class VerifyEmailResendRequest(BaseModel):
 
 class PasswordResetConfirmRequest(BaseModel):
     token: str
-    new_password: str
+    new_password: NewPassword
 
 
 class EmailChangeRequest(BaseModel):
@@ -129,7 +154,7 @@ class SessionValidationResponse(BaseModel):
 
 class SetPasswordRequest(BaseModel):
     current_password: str | None
-    new_password: str
+    new_password: NewPassword
 
 
 class SessionSummaryResponse(BaseModel):

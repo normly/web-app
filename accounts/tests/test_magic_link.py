@@ -190,9 +190,9 @@ def test_magic_link_confirm_creates_the_account_with_the_request_language(
 def test_magic_link_on_an_unverified_account_resets_the_registrants_credentials(
     client, db_session
 ):
-    register_and_sign_in(client, {"email": "squatted@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "squatted@example.de", "password": "correct horse stable"})
     squatter = client.post("/v1/accounts/login",
-                           json={"email": "squatted@example.de", "password": "correct horse"})
+                           json={"email": "squatted@example.de", "password": "correct horse stable"})
     squatter_headers = {"Authorization": f"Bearer {squatter.json()['session_token']}"}
 
     client.post("/v1/accounts/magic-link/request", json={"email": "squatted@example.de"})
@@ -202,7 +202,7 @@ def test_magic_link_on_an_unverified_account_resets_the_registrants_credentials(
     assert confirmed.status_code == 200
     assert client.get("/v1/accounts/session", headers=squatter_headers).status_code == 401
     assert client.post("/v1/accounts/login", json={
-        "email": "squatted@example.de", "password": "correct horse",
+        "email": "squatted@example.de", "password": "correct horse stable",
     }).status_code == 401
     owner = {"Authorization": f"Bearer {confirmed.json()['session_token']}"}
     assert client.get("/v1/accounts/session", headers=owner).status_code == 200
@@ -211,11 +211,11 @@ def test_magic_link_on_an_unverified_account_resets_the_registrants_credentials(
 def test_magic_link_on_a_verified_account_keeps_password_and_sessions(client, db_session):
     from datetime import datetime, timezone
 
-    register_and_sign_in(client, {"email": "verified-ml@example.de", "password": "correct horse"})
+    register_and_sign_in(client, {"email": "verified-ml@example.de", "password": "correct horse stable"})
     account = PostgresAccountRepository(db_session).get_account_by_email("verified-ml@example.de")
     PostgresAccountRepository(db_session).mark_email_verified(account.id, datetime.now(timezone.utc))
     first = client.post("/v1/accounts/login",
-                        json={"email": "verified-ml@example.de", "password": "correct horse"})
+                        json={"email": "verified-ml@example.de", "password": "correct horse stable"})
 
     client.post("/v1/accounts/magic-link/request", json={"email": "verified-ml@example.de"})
     token = _magic_link_token(db_session, "verified-ml@example.de")
