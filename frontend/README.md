@@ -57,6 +57,18 @@ Client code therefore sends `content-type: application/json` with every
 JSON body. Scripts and tests that call the BFF directly must send a
 matching `Origin` header.
 
+The session cookies are `HttpOnly` and `SameSite=Strict`
+(`src/lib/session-cookies.ts`). In production they are named
+`__Host-normly_account_session` and `__Host-normly_session`, so no other
+host of the same site can set them; outside production they keep the bare
+names, because the prefix requires `Secure`, which plain `http` cannot
+carry. Set and clear them only through the helpers in that file, never with
+`response.cookies.delete()`: a clearing cookie without `Secure` and
+`Path=/` is rejected for a `__Host-` name, and the session would stay.
+Cookies under the bare names are not read in production; the middleware
+expires leftovers. The switch to the prefix therefore signed everyone out
+once.
+
 ## Deployment note: Google OAuth redirect URI
 
 `accounts/`'s Google OAuth callback (`accounts/src/normly_accounts/routers/
