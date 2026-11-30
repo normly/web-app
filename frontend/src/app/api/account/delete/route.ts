@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
-import { readSessionCookies } from "@/lib/session-cookies";
+import { clearAccountSessionCookie, readSessionCookies } from "@/lib/session-cookies";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const { accountSessionToken } = readSessionCookies(request);
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await backendResponse.json();
   const response = NextResponse.json(body, { status: backendResponse.status });
   if (backendResponse.ok) {
-    response.cookies.delete("normly_account_session");
+    clearAccountSessionCookie(response);
   }
   return response;
 }

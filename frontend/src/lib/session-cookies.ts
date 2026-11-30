@@ -3,8 +3,40 @@
 
 import type { NextRequest, NextResponse } from "next/server";
 
+// In production both session cookies carry the __Host- prefix: the browser
+// then accepts them only as Secure, Path=/ and without Domain, so no other
+// host -- not even a subdomain of the same site -- can set or overwrite them.
+// SameSite=Strict keeps them out of every cross-site request, including
+// top-level navigations; the app reads the session through same-origin
+// fetches only, so links from mails and other sites keep working.
+// Outside production the cookies are not Secure (plain http on localhost),
+// which the prefix would forbid, so they keep their bare names there.
 const CHAT_SESSION_COOKIE = "normly_session";
 const ACCOUNT_SESSION_COOKIE = "normly_account_session";
+const HOST_PREFIX = "__Host-";
+
+// Names the cookies had before the prefix (REQ-SEC-008). Never read in
+// production -- accepting them would let a sibling host inject a session --
+// only expired by the middleware so they do not linger.
+export const LEGACY_SESSION_COOKIES = [CHAT_SESSION_COOKIE, ACCOUNT_SESSION_COOKIE];
+
+function isProduction(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+function cookieName(base: string): string {
+  return isProduction() ? HOST_PREFIX + base : base;
+}
+
+function cookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    secure: isProduction(),
+    sameSite: "strict" as const,
+    path: "/",
+    maxAge,
+  };
+}
 
 // 30 days matches accounts/'s own sliding-window session lifetime
 // (extended server-side on every successful /v1/accounts/session check);
@@ -24,8 +56,8 @@ export interface SessionCookies {
 
 export function readSessionCookies(request: NextRequest): SessionCookies {
   return {
-    chatSessionToken: request.cookies.get(CHAT_SESSION_COOKIE)?.value ?? null,
-    accountSessionToken: request.cookies.get(ACCOUNT_SESSION_COOKIE)?.value ?? null,
+    chatSessionToken: request.cookies.get(cookieName(CHAT_SESSION_COOKIE))?.value ?? null,
+    accountSessionToken: request.cookies.get(cookieName(ACCOUNT_SESSION_COOKIE))?.value ?? null,
   };
 }
 
@@ -33,35 +65,44 @@ export function applySessionCookies(
   response: NextResponse,
   tokens: { chatSessionToken?: string; accountSessionToken?: string },
 ): void {
-  const isProduction = process.env.NODE_ENV === "production";
   if (tokens.chatSessionToken) {
-    response.cookies.set(CHAT_SESSION_COOKIE, tokens.chatSessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      path: "/",
-      maxAge: CHAT_COOKIE_MAX_AGE_SECONDS,
-    });
+    response.cookies.set(
+      cookieName(CHAT_SESSION_COOKIE), tokens.chatSessionToken,
+      cookieOptions(CHAT_COOKIE_MAX_AGE_SECONDS),
+    );
   }
   if (tokens.accountSessionToken) {
-    response.cookies.set(ACCOUNT_SESSION_COOKIE, tokens.accountSessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      path: "/",
-      maxAge: ACCOUNT_COOKIE_MAX_AGE_SECONDS,
-    });
+    response.cookies.set(
+      cookieName(ACCOUNT_SESSION_COOKIE), tokens.accountSessionToken,
+      cookieOptions(ACCOUNT_COOKIE_MAX_AGE_SECONDS),
+    );
   }
 }
 
 // Removes the chat cookie (e.g. when the backend returned no session token,
 // so a stale token from before logout or from a legacy anonymous chat must go).
+// Clearing goes through these helpers, never response.cookies.delete(): the
+// expired cookie must carry the same Secure/Path attributes, or the browser
+// rejects it for a __Host- name and keeps the old session.
 export function clearChatSessionCookie(response: NextResponse): void {
-  response.cookies.set(CHAT_SESSION_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
+  response.cookies.set(cookieName(CHAT_SESSION_COOKIE), "", cookieOptions(0));
+}
+
+export function clearAccountSessionCookie(response: NextResponse): void {
+  response.cookies.set(cookieName(ACCOUNT_SESSION_COOKIE), "", cookieOptions(0));
+}
+
+export function hasAccountSessionCookie(request: NextRequest): boolean {
+  return request.cookies.has(cookieName(ACCOUNT_SESSION_COOKIE));
+}
+
+// Expires cookies left over under the unprefixed names (production only;
+// elsewhere those are the current names).
+export function expireLegacySessionCookies(request: NextRequest, response: NextResponse): void {
+  if (!isProduction()) return;
+  for (const name of LEGACY_SESSION_COOKIES) {
+    if (request.cookies.has(name)) {
+      response.cookies.set(name, "", { path: "/", maxAge: 0, secure: true, httpOnly: true });
+    }
+  }
 }
