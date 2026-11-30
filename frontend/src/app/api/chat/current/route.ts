@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { backendPath } from "@/lib/backend-path";
 import { rateLimitHeaders } from "@/lib/rate-limit-headers";
 import { readSessionCookies } from "@/lib/session-cookies";
 
@@ -39,7 +40,7 @@ async function restoreCurrent(
     return new NextResponse(null, { status: 204 });
   }
   const messagesResponse = await fetch(
-    `${getBackendUrls().chat}/v1/chat/sessions/${encodeURIComponent(active.id)}/messages`,
+    getBackendUrls().chat + backendPath("v1", "chat", "sessions", active.id, "messages"),
     { headers },
   );
   if (!messagesResponse.ok) {

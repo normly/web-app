@@ -26,21 +26,21 @@ describe("DELETE /api/chat/sessions/[id]", () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
 
     const response = await deleteOne(
-      request("http://localhost/api/chat/sessions/abc", "normly_account_session=acct-tok"),
-      { params: Promise.resolve({ id: "abc" }) },
+      request("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d", "normly_account_session=acct-tok"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     expect(response.status).toBe(204);
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toBe("http://chat.internal/v1/chat/sessions/abc");
+    expect(url).toBe("http://chat.internal/v1/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d");
     expect(init.method).toBe("DELETE");
     expect(init.headers.Authorization).toBe("Bearer acct-tok");
   });
 
   it("answers 401 without calling the backend when there is no account cookie", async () => {
     global.fetch = vi.fn();
-    const response = await deleteOne(request("http://localhost/api/chat/sessions/abc"), {
-      params: Promise.resolve({ id: "abc" }),
+    const response = await deleteOne(request("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d"), {
+      params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }),
     });
     expect(response.status).toBe(401);
     expect(global.fetch).not.toHaveBeenCalled();
@@ -52,8 +52,8 @@ describe("DELETE /api/chat/sessions/[id]", () => {
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ detail: "nope" }), { status: 404 }));
     const response = await deleteOne(
-      request("http://localhost/api/chat/sessions/abc", "normly_account_session=t"),
-      { params: Promise.resolve({ id: "abc" }) },
+      request("http://localhost/api/chat/sessions/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d", "normly_account_session=t"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
     expect(response.status).toBe(404);
   });

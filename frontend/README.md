@@ -28,6 +28,17 @@ The three `*_BASE_URL` variables are validated lazily, per property: a route
 that only ever calls `getBackendUrls().accounts` (e.g. `/api/auth/login`)
 only requires `NORMLY_ACCOUNTS_BASE_URL` to be set, not all three.
 
+## Building backend URLs in route handlers
+
+Route handlers receive path parameters already decoded, so a value can hold
+`/`, `\` or dot segments. Never interpolate one into a backend URL. Build
+every backend path with a dynamic part through `backendPath()` from
+`src/lib/backend-path.ts`. It encodes each segment and throws on empty,
+`.` and `..` segments and on separators inside a segment. Check UUID
+parameters with `isUuid()` first and answer 400 for anything else, without
+calling the backend. A unit test (`tests/unit/backend-path.test.ts`) fails
+if a route interpolates into the path of a `/v1/` URL.
+
 ## Deployment note: Google OAuth redirect URI
 
 `accounts/`'s Google OAuth callback (`accounts/src/normly_accounts/routers/
