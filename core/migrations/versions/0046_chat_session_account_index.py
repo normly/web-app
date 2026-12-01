@@ -21,14 +21,26 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_index(
-        "ix_chat_session_account_id_created_at", "chat_session", ["account_id", "created_at"],
-    )
-    op.create_index(
-        "ix_chat_message_session_id_created_at", "chat_message", ["session_id", "created_at"],
-    )
+    # CONCURRENTLY: chats keep being written while the indexes build. It
+    # cannot run inside a transaction, hence the autocommit block.
+    with op.get_context().autocommit_block():
+        op.create_index(
+            "ix_chat_session_account_id_created_at", "chat_session", ["account_id", "created_at"],
+            postgresql_concurrently=True, if_not_exists=True,
+        )
+        op.create_index(
+            "ix_chat_message_session_id_created_at", "chat_message", ["session_id", "created_at"],
+            postgresql_concurrently=True, if_not_exists=True,
+        )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_chat_message_session_id_created_at", table_name="chat_message")
-    op.drop_index("ix_chat_session_account_id_created_at", table_name="chat_session")
+    with op.get_context().autocommit_block():
+        op.drop_index(
+            "ix_chat_message_session_id_created_at", table_name="chat_message",
+            postgresql_concurrently=True, if_exists=True,
+        )
+        op.drop_index(
+            "ix_chat_session_account_id_created_at", table_name="chat_session",
+            postgresql_concurrently=True, if_exists=True,
+        )
