@@ -39,11 +39,16 @@ async function watchViolations(page: Page): Promise<() => Promise<string[]>> {
   ];
 }
 
-async function documentPath(page: Page): Promise<string> {
+// A document page, if the knowledge base has one to show.
+async function documentPaths(page: Page): Promise<string[]> {
   const response = await page.request.get("/api/documents/search?jurisdiction=DE&q=Vorschrift");
   const body = await response.json();
-  return `/documents/${body.results[0].best_match.id}`;
+  const id = body.results?.[0]?.best_match?.id;
+  if (!id) test.info().annotations.push({ type: "note", description: "no document page: empty search" });
+  return id ? [`/documents/${id}`] : [];
 }
+
+const nonceOf = (csp: string | undefined) => csp?.match(/'nonce-([^']+)'/)?.[1];
 
 test("pages carry the security headers and no framework banner", async ({ page }) => {
   const response = await page.goto("/");
@@ -56,6 +61,48 @@ test("pages carry the security headers and no framework banner", async ({ page }
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(headers["permissions-policy"]).toContain("camera=()");
   expect(headers["x-powered-by"]).toBeUndefined();
+});
+
+test("another site cannot show the app in a frame", async ({ page }) => {
+  await page.route("http://other-site.test/", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<iframe src="http://localhost:3000/login" width="600" height="400"></iframe>',
+  }));
+  await page.goto("http://other-site.test/");
+  await page.waitForTimeout(1_000);
+
+  const framed = page.frameLocator("iframe");
+  await expect(framed.getByLabel("E-Mail-Adresse")).toHaveCount(0);
+});
+
+test("every visit to the start page gets its own nonce, service worker included", async ({ page }) => {
+  await page.goto("/");
+  // Once the worker controls the page, later visits go through it.
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+  const nonces = [];
+  for (let visit = 0; visit < 2; visit++) {
+    const response = await page.goto("/");
+    nonces.push(nonceOf(response!.headers()["content-security-policy"]));
+  }
+  expect(nonces[0]).toBeTruthy();
+  expect(nonces[1]).not.toBe(nonces[0]);
+});
+
+test("without a network the start page still comes from the service worker", async ({ page, context }) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+  await context.setOffline(true);
+  const response = await page.goto("/");
+  await context.setOffline(false);
+
+  expect(response!.status()).toBe(200);
+  expect(response!.fromServiceWorker()).toBe(true);
 });
 
 test("a page with a one-time token keeps its own referrer policy", async ({ page }) => {
@@ -71,7 +118,7 @@ test("account API answers are not stored", async ({ request }) => {
 test("no page breaks the CSP, the theme switch included", async ({ page }) => {
   test.setTimeout(120_000); // eleven pages
   const violations = await watchViolations(page);
-  for (const path of [...PUBLIC_PAGES, await documentPath(page)]) {
+  for (const path of [...PUBLIC_PAGES, ...await documentPaths(page)]) {
     await page.goto(path);
     // Not "networkidle": the app keeps a connection open on some pages.
     await page.waitForLoadState("load");

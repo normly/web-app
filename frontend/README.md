@@ -78,11 +78,13 @@ root layout passes it on (`x-nonce` request header) to the theme script. A
 new inline script, or a script from another origin, has to take the nonce the
 same way, otherwise the browser blocks it. Styles may stay inline. The other
 headers (`nosniff`, frame, referrer and permissions policies) are set for
-every route in `next.config.ts`. Account, admin and auth API answers get
+every route in `next.config.ts`. Account, admin, auth and chat API answers get
 `Cache-Control: no-store` from the middleware, which overrides a route's own
 value; the avatar image is exempt so it keeps its ETag revalidation.
-`tests/e2e/security-headers.spec.ts` walks every page and fails on any CSP
-violation.
+The service worker (`public/service-worker.js`) loads pages from the network
+and uses its cached start page only offline; a cached page would reuse an
+old nonce. `tests/e2e/security-headers.spec.ts` walks every page and fails on
+any CSP violation.
 
 ## Google sign-in
 

@@ -44,6 +44,8 @@ describe("contentSecurityPolicy", () => {
     const external = contentSecurityPolicy("n", { dev: false, logoPath: "https://cdn.example/x/logo.svg" });
     const local = contentSecurityPolicy("n", { dev: false, logoPath: "/logo.svg" });
     const broken = contentSecurityPolicy("n", { dev: false, logoPath: "not a url://" });
+    const schemeless = contentSecurityPolicy("n", { dev: false, logoPath: "//cdn.example/logo.svg" });
+    expect(directives(schemeless).get("img-src")).toEqual(["'self'", "data:", "blob:", "https://cdn.example"]);
     expect(directives(external).get("img-src")).toEqual(["'self'", "data:", "blob:", "https://cdn.example"]);
     expect(directives(local).get("img-src")).toEqual(["'self'", "data:", "blob:"]);
     expect(directives(broken).get("img-src")).toEqual(["'self'", "data:", "blob:"]);
@@ -63,7 +65,10 @@ describe("noStoreApplies", () => {
     for (const path of ["/api/account/profile", "/api/admin/users", "/api/auth/session"]) {
       expect(noStoreApplies(path, "GET")).toBe(true);
     }
-    for (const path of ["/api/documents/search", "/api/chat", "/search", "/api/accounting"]) {
+    for (const path of ["/api/chat", "/api/chat/sessions", "/api/chat/current"]) {
+      expect(noStoreApplies(path, "GET")).toBe(true);
+    }
+    for (const path of ["/api/documents/search", "/search", "/api/accounting", "/api/chatter"]) {
       expect(noStoreApplies(path, "GET")).toBe(false);
     }
   });

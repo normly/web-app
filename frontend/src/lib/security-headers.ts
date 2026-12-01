@@ -11,13 +11,18 @@ export interface PolicyOptions {
   logoPath?: string | null;
 }
 
+// The origin an <img src> loads from, if it is another one than the app's.
+// A path such as /logo.svg is served by the app itself; //host/logo.svg is
+// taken as https, which is how an instance with TLS resolves it.
 function originOf(url: string | null | undefined): string | null {
   if (!url) return null;
+  const local = "https://app.invalid";
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url, local);
+    if (parsed.origin === local) return null;
     return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : null;
   } catch {
-    return null; // a path such as /logo.svg is served by the app itself
+    return null;
   }
 }
 
@@ -59,10 +64,11 @@ export function createNonce(): string {
 // here wins over the route handler's own, so the avatar image -- which the
 // browser keeps and revalidates by ETag (private, max-age=0,
 // must-revalidate) -- is left to its route.
-const NO_STORE_PREFIXES = ["/api/account/", "/api/admin/", "/api/auth/"];
+// The chat routes carry a signed-in user's history.
+const NO_STORE_PREFIXES = ["/api/account/", "/api/admin/", "/api/auth/", "/api/chat/"];
 const AVATAR_IMAGE = "/api/account/avatar";
 
 export function noStoreApplies(pathname: string, method: string): boolean {
   if (pathname === AVATAR_IMAGE && method === "GET") return false;
-  return NO_STORE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  return pathname === "/api/chat" || NO_STORE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
