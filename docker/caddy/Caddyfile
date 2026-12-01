@@ -4,7 +4,22 @@
 # Edge profile: terminate TLS (automatic Let's Encrypt) and hand everything
 # to the frontend, which is the only service meant to be reachable. The
 # backends stay on the internal network.
+#
+# Security headers (REQ-SEC-011): HSTS only makes sense where TLS ends, so it
+# is set here. Its lifetime starts short and is raised once TLS renewal has
+# proved itself (docs/guide/operations.md#https-and-hsts). The app sends the
+# other headers itself; the ? forms only fill in what a response lacks, so a
+# page's own Referrer-Policy stays.
 {$NORMLY_PUBLIC_HOST} {
 	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age={$NORMLY_HSTS_MAX_AGE:86400}"
+		-Server
+		-Via
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), interest-cohort=()"
+	}
 	reverse_proxy frontend:3000
 }
