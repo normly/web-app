@@ -44,6 +44,8 @@ def _upload(client, headers, data: bytes, name: str = "avatar.png", content_type
     )
 
 
+# Pillow itself warns when it opens a header this large; the refusal follows.
+@pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 @pytest.mark.parametrize("side", [10_000, 30_000])
 def test_avatar_declaring_too_many_pixels_is_refused_without_decoding_it(
     client, monkeypatch, side,
