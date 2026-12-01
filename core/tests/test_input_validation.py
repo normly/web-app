@@ -5,7 +5,8 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from normly_core.input_validation import (
-    JURISDICTIONS, Jurisdiction, JurisdictionCode, multi_line_text, single_line_text,
+    JURISDICTIONS, Jurisdiction, JurisdictionCode, OpaqueToken, multi_line_text,
+    single_line_text,
 )
 
 
@@ -14,6 +15,8 @@ class _Form(BaseModel):
     note: multi_line_text(20) | None = None
     jurisdiction: Jurisdiction | None = None
     code: JurisdictionCode | None = None
+    label: single_line_text(10, strip=True, min_length=1) | None = None
+    token: OpaqueToken | None = None
 
 
 @pytest.mark.parametrize("value", ["", "Zoë", "李 O'Brien", "A" * 10, "👩‍💻"])
@@ -60,3 +63,26 @@ def test_jurisdiction_code_accepts_any_well_formed_code(value):
 def test_jurisdiction_code_refuses_malformed_codes(value):
     with pytest.raises(ValidationError):
         _Form(code=value)
+
+
+def test_stripped_text_is_measured_after_stripping():
+    assert _Form(label="   " + "a" * 10 + "  ").label == "a" * 10
+
+
+@pytest.mark.parametrize("value", ["", "   ", "a" * 11, "a\x00"])
+def test_stripped_text_refuses_blank_overlong_or_control_characters(value):
+    with pytest.raises(ValidationError):
+        _Form(label=value)
+
+
+def test_an_issued_token_is_accepted():
+    import secrets
+
+    token = secrets.token_urlsafe(32)
+    assert _Form(token=token).token == token
+
+
+@pytest.mark.parametrize("value", ["", "a\x00b", "a b", "a" * 257, "abc%00"])
+def test_anything_but_an_issued_token_format_is_refused(value):
+    with pytest.raises(ValidationError):
+        _Form(token=value)

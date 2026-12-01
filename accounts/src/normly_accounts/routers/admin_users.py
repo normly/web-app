@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from normly_core.graph.domain import Account, Role
 from normly_core.graph.postgres.repositories import PostgresAdminDirectoryRepository
+from normly_core.input_validation import single_line_text
 
 from normly_accounts.admin_schemas import (
     AdminSummaryResponse, AdminUserPageResponse, AdminUserResponse, RoleMatrixResponse,
@@ -31,7 +32,7 @@ SortKey = Literal[
 
 @admin_users_router.get("/users", response_model=AdminUserPageResponse)
 def list_users(
-    q: str | None = Query(default=None, max_length=200),
+    q: single_line_text(200) | None = Query(default=None),
     role: Role | None = None,
     status: Literal["active", "blocked", "invited", "expired"] | None = None,
     sort: SortKey = "email",

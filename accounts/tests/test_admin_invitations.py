@@ -43,12 +43,18 @@ def test_create_and_list_publishers(client, db_session):
     assert [p["name"] for p in client.get("/v1/admin/publishers", headers=headers).json()] == ["DIN Media"]
 
 
-@pytest.mark.parametrize("name", ["a\x00b", "line\nbreak", "x" * 201])
+@pytest.mark.parametrize("name", ["a\x00b", "line\nbreak", "x" * 201, "   "])
 def test_a_publisher_name_with_a_control_character_or_too_long_is_rejected(client, db_session, name):
     _, headers = make_admin(db_session)
     response = client.post("/v1/admin/publishers", json={"name": name}, headers=headers)
     assert response.status_code == 400
     assert client.get("/v1/admin/publishers", headers=headers).json() == []
+
+
+def test_a_publisher_name_is_measured_after_trimming(client, db_session):
+    _, headers = make_admin(db_session)
+    response = client.post("/v1/admin/publishers", json={"name": "  " + "x" * 200 + " "}, headers=headers)
+    assert (response.status_code, response.json()["name"]) == (201, "x" * 200)
 
 
 def test_a_multi_line_invitation_message_is_kept(client, db_session, email_sender):

@@ -27,6 +27,10 @@ JURISDICTIONS: tuple[str, ...] = get_args(Jurisdiction)
 # that answer an unserved code with an empty result rather than an error.
 JurisdictionCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 
+# Every token the services issue is secrets.token_urlsafe output. Anything
+# else cannot match a stored token, and a NUL in it would fail in PostgreSQL.
+OpaqueToken = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,256}$")]
+
 # Cc: C0/C1 control characters including NUL; Cs: lone surrogates.
 _REFUSED_CATEGORIES = frozenset({"Cc", "Cs"})
 _LINE_BREAKS_AND_TABS = frozenset("\n\r\t")
@@ -43,10 +47,14 @@ def _refusing_control_characters(allowed: frozenset[str]):
     return check
 
 
-def single_line_text(max_length: int):
-    """Text of at most max_length characters without any control character."""
+def single_line_text(max_length: int, *, strip: bool = False, min_length: int | None = None):
+    """
+    Text of at most max_length characters without any control character.
+    With strip, surrounding whitespace is removed before the length checks.
+    """
     return Annotated[
-        str, StringConstraints(max_length=max_length),
+        str,
+        StringConstraints(strip_whitespace=strip, min_length=min_length, max_length=max_length),
         AfterValidator(_refusing_control_characters(frozenset())),
     ]
 

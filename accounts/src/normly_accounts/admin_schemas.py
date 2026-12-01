@@ -5,18 +5,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, StringConstraints, model_validator
+from pydantic import BaseModel, EmailStr, model_validator
 
 from normly_core.graph.domain import BlockReason, Role
 from normly_core.input_validation import multi_line_text, single_line_text
 
 from normly_accounts.schemas import Locale
 
-PublisherName = Annotated[
-    single_line_text(200), StringConstraints(strip_whitespace=True, min_length=1),
-]
+PublisherName = single_line_text(200, strip=True, min_length=1)
 
 
 class CreatePublisherRequest(BaseModel):

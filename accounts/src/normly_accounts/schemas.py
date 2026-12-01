@@ -13,7 +13,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from normly_core.graph.domain import canonical_email
-from normly_core.input_validation import single_line_text
+from normly_core.input_validation import OpaqueToken, single_line_text
 
 from normly_accounts.password_policy import MATCHES_EMAIL, password_problem
 
@@ -68,7 +68,7 @@ class LoginRequest(BaseModel):
 
 
 class LogoutRequest(BaseModel):
-    session_token: str
+    session_token: OpaqueToken
 
 
 # A name is shown in every session lookup, the admin lists and the export, so
@@ -116,7 +116,7 @@ class GoogleLoginResponse(BaseModel):
 class GoogleCallbackRequest(BaseModel):
     # Google sends EITHER `code` or `error` -- "Cancel" on the consent screen
     # yields `error=access_denied` and no code -- so neither is required.
-    state: str = Field(max_length=256)
+    state: OpaqueToken
     binding: OAuthBinding
     code: str | None = Field(default=None, max_length=2048)
     error: str | None = Field(default=None, max_length=256)
@@ -129,7 +129,7 @@ class PasswordResetRequestRequest(BaseModel):
 
 
 class VerifyEmailRequest(BaseModel):
-    token: str
+    token: OpaqueToken
     # Required when the account has a password: the link alone cannot tell
     # the registrant from the owner of a mailbox someone else registered.
     password: str | None = None
@@ -141,7 +141,7 @@ class VerifyEmailResendRequest(BaseModel):
 
 
 class PasswordResetConfirmRequest(BaseModel):
-    token: str
+    token: OpaqueToken
     new_password: NewPassword
 
 
@@ -153,7 +153,7 @@ class EmailChangeRequest(BaseModel):
 
 
 class EmailRevertRequest(BaseModel):
-    token: str
+    token: OpaqueToken
 
 
 class MagicLinkRequestRequest(BaseModel):
@@ -162,7 +162,7 @@ class MagicLinkRequestRequest(BaseModel):
 
 
 class MagicLinkConfirmRequest(BaseModel):
-    token: str
+    token: OpaqueToken
     locale: Locale = "de"
 
 
@@ -301,4 +301,4 @@ class NotificationResponse(BaseModel):
 
 
 class AcceptInvitationRequest(BaseModel):
-    token: str
+    token: OpaqueToken
