@@ -23,6 +23,9 @@ from pydantic_core import PydanticCustomError
 # frontend/src/lib/jurisdiction/constants.ts.
 Jurisdiction = Literal["DE", "EU"]
 JURISDICTIONS: tuple[str, ...] = get_args(Jurisdiction)
+# Any code of the jurisdiction format, served or not: for read-only lookups
+# that answer an unserved code with an empty result rather than an error.
+JurisdictionCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 
 # Cc: C0/C1 control characters including NUL; Cs: lone surrogates.
 _REFUSED_CATEGORIES = frozenset({"Cc", "Cs"})

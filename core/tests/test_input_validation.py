@@ -5,7 +5,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from normly_core.input_validation import (
-    JURISDICTIONS, Jurisdiction, multi_line_text, single_line_text,
+    JURISDICTIONS, Jurisdiction, JurisdictionCode, multi_line_text, single_line_text,
 )
 
 
@@ -13,6 +13,7 @@ class _Form(BaseModel):
     name: single_line_text(10) | None = None
     note: multi_line_text(20) | None = None
     jurisdiction: Jurisdiction | None = None
+    code: JurisdictionCode | None = None
 
 
 @pytest.mark.parametrize("value", ["", "Zoë", "李 O'Brien", "A" * 10, "👩‍💻"])
@@ -48,3 +49,14 @@ def test_jurisdiction_accepts_every_supported_code():
 def test_jurisdiction_refuses_anything_else(value):
     with pytest.raises(ValidationError):
         _Form(jurisdiction=value)
+
+
+@pytest.mark.parametrize("value", ["DE", "XX"])
+def test_jurisdiction_code_accepts_any_well_formed_code(value):
+    assert _Form(code=value).code == value
+
+
+@pytest.mark.parametrize("value", ["", "de", "DEU", "D\x00", "DE\n"])
+def test_jurisdiction_code_refuses_malformed_codes(value):
+    with pytest.raises(ValidationError):
+        _Form(code=value)
