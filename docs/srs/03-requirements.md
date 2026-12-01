@@ -84,6 +84,8 @@ This section describes the logical user interfaces of normly as well as the basi
 
 - A selected chat can be reopened and continued (exception if documents were uploaded - see requirement REQ-INT-002C)
 
+- The number of chats and questions an account stores per day is limited (REQ-SEC-010)
+
 - The display remains performant even with a larger number of chats
 
 **Acceptance test:** A user can create at least three separate chat sessions, close them, reopen them later and continue the dialogue.
@@ -1141,6 +1143,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 **Acceptance criteria:** A return with a valid state but without the binding cookie, or with the cookie of another sign-in, signs nobody in, does not call Google and leaves the state usable for its own browser; Google's authorization URL carries `code_challenge` with `code_challenge_method=S256` and a `nonce`, and the code exchange sends the matching verifier; an ID token with another nonce, audience or issuer, or an expired one, signs nobody in; the start of a sign-in sends the browser directly to Google, and every redirect afterwards to the public address; in production, an unset public address answers the return with 500.
 
 **Acceptance test:** A return link that one browser obtained from its own sign-in with Google, opened in another browser, leaves that browser signed out; the same link in the starting browser signs in.
+
+### REQ-SEC-010 — Limits on user input and stored content
+
+**Statement:** A value a caller sends is checked before it is decoded, stored or passed to the database. An avatar is opened only with the JPEG, PNG and WebP decoders; an image whose header declares more than 25 megapixels is refused before any pixel is decoded. First and last names have at most 100 characters, a publisher name at most 200, a personal invitation message at most 500; none of them, and no chat question, contains a control character, except that the invitation message and the chat question may contain line breaks and tabs. A chat question names one of the jurisdictions the instance serves (`DE`, `EU`); a jurisdiction parameter of the reference API is two upper-case letters, and search terms, issuers and designations have at most 200 characters without control characters. A refused value answers 400, a refused avatar too large in pixels with the code `avatar_too_large`. A signed-in account stores at most a configurable number of new chats and of questions per UTC day, graph answers included; beyond that, the request answers 429 with the reason `storage_limit_reached` and the reset time, before anything is stored, and the user sees a notice with that time. Invalid limit values fail the start.
+
+**Rationale:** A few hundred bytes of image can declare billions of pixels, and decoding them would bind the memory of the accounts service. Every image decoder that is never used is attack surface. PostgreSQL rejects NUL in text, so such a value would otherwise end as a database error with a misleading 503. Names and chat sessions are delivered with every session lookup, in admin lists and in the export, so their size must be bounded. Graph answers cost no tokens and pass the cost budget of REQ-ACC-005, but each question of a signed-in account is stored.
+
+**Acceptance criteria:** A PNG of a few hundred bytes declaring 10000×10000 or 30000×30000 pixels answers 400 `avatar_too_large` without decoding pixel data, and a TIFF, BMP, GIF or XBM answers 400; a name of 101 characters or with a NUL or line break answers 400, one of 100 characters is stored; a chat question with jurisdiction `XX` answers 400; a search with a NUL in a parameter answers 400; beyond the configured daily number of chats or questions, an account receives 429 `storage_limit_reached` with the reset time while another account is unaffected; the limits are documented in the operations guide.
+
+**Acceptance test:** A 109-byte PNG declaring 10000×10000 pixels is refused as an avatar; a profile name with a NUL byte is refused with 400 instead of 503; after the configured number of new chats in one day, another new chat of that account is refused with the time it becomes possible again.
 
 ## 3.14 Protected display and offline use
 
