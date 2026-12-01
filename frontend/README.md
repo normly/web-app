@@ -69,6 +69,21 @@ Cookies under the bare names are not read in production; the middleware
 expires leftovers. The switch to the prefix therefore signed everyone out
 once.
 
+## Security headers
+
+`src/middleware.ts` sends a Content-Security-Policy with a fresh nonce on
+every response (REQ-SEC-011, policy in `src/lib/security-headers.ts`).
+Scripts run only with that nonce: Next.js adds it to its own scripts, and the
+root layout passes it on (`x-nonce` request header) to the theme script. A
+new inline script, or a script from another origin, has to take the nonce the
+same way, otherwise the browser blocks it. Styles may stay inline. The other
+headers (`nosniff`, frame, referrer and permissions policies) are set for
+every route in `next.config.ts`. Account, admin and auth API answers get
+`Cache-Control: no-store` from the middleware, which overrides a route's own
+value; the avatar image is exempt so it keeps its ETag revalidation.
+`tests/e2e/security-headers.spec.ts` walks every page and fails on any CSP
+violation.
+
 ## Google sign-in
 
 The browser only ever talks to this frontend; `accounts/` is reached
