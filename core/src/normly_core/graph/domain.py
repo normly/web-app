@@ -1069,6 +1069,14 @@ class ChatRepository(Protocol):
 
     def list_sessions_for_account(self, account_id: uuid.UUID) -> list[ChatSession]: ...
 
+    def count_sessions_created_since(self, account_id: uuid.UUID, since: datetime) -> int:
+        """Sessions of the account created at or after `since` (REQ-SEC-010)."""
+        ...
+
+    def count_questions_since(self, account_id: uuid.UUID, since: datetime) -> int:
+        """Questions (user messages) the account stored at or after `since`."""
+        ...
+
     def delete_anonymous_chat_sessions(self) -> int:
         """Deletes every session without an account (legacy rows); returns the count."""
         ...

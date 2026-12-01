@@ -16,6 +16,26 @@ def test_defaults_apply_when_nothing_is_set():
     assert settings.pools["anonymous"] == PoolBudget(daily_tokens=1_500_000, monthly_tokens=20_000_000)
     assert settings.pools["registered"] == PoolBudget(daily_tokens=3_000_000, monthly_tokens=50_000_000)
     assert settings.alert_recipients == ()
+    assert settings.account_sessions_daily == 50
+    assert settings.account_questions_daily == 500
+
+
+def test_the_stored_chat_limits_are_read_from_the_environment():
+    settings = BudgetSettings.from_env({
+        "NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY": "7",
+        "NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY": "70",
+    })
+
+    assert settings.account_sessions_daily == 7
+    assert settings.account_questions_daily == 70
+
+
+@pytest.mark.parametrize(
+    "name", ["NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY", "NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY"],
+)
+def test_an_invalid_stored_chat_limit_fails_naming_the_variable(name):
+    with pytest.raises(ValueError, match=name):
+        BudgetSettings.from_env({name: "0"})
 
 
 def test_values_are_read_from_the_environment():

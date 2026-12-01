@@ -51,8 +51,11 @@ def single_line_text(max_length: int):
     ]
 
 
-def multi_line_text(max_length: int):
-    """Like single_line_text, but line breaks and tabs are allowed."""
+def multi_line_text(max_length: int | None):
+    """
+    Like single_line_text, but line breaks and tabs are allowed. None leaves
+    the length to the caller, for a limit that is configured at runtime.
+    """
     return Annotated[
         str, StringConstraints(max_length=max_length),
         AfterValidator(_refusing_control_characters(_LINE_BREAKS_AND_TABS)),

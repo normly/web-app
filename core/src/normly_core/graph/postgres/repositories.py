@@ -3239,6 +3239,25 @@ class PostgresChatRepository(ChatRepository):
         ).scalars()
         return [_chat_session_to_domain(row) for row in rows]
 
+    def count_sessions_created_since(self, account_id: uuid.UUID, since: datetime) -> int:
+        return self._session.execute(
+            select(sa.func.count()).select_from(ChatSessionORM).where(
+                ChatSessionORM.account_id == account_id, ChatSessionORM.created_at >= since,
+            )
+        ).scalar_one()
+
+    def count_questions_since(self, account_id: uuid.UUID, since: datetime) -> int:
+        return self._session.execute(
+            select(sa.func.count())
+            .select_from(ChatMessageORM)
+            .join(ChatSessionORM, ChatMessageORM.session_id == ChatSessionORM.id)
+            .where(
+                ChatSessionORM.account_id == account_id,
+                ChatMessageORM.role == ChatMessageRole.USER,
+                ChatMessageORM.created_at >= since,
+            )
+        ).scalar_one()
+
     def create_message(
         self, *, session_id: uuid.UUID, role: ChatMessageRole, content: str,
         answer_type: ChatAnswerType | None, created_at: datetime,

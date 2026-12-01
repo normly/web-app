@@ -874,6 +874,9 @@ class ChatSessionORM(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("session_token", name="uq_chat_session_token"),
+        # Created by the 0046 migration; chat/ counts an account's sessions
+        # and questions of the day on it (REQ-SEC-010).
+        sa.Index("ix_chat_session_account_id_created_at", "account_id", "created_at"),
     )
 
 
