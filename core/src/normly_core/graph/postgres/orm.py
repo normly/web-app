@@ -583,6 +583,9 @@ class OAuthStateORM(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     state: Mapped[str]
+    binding_hash: Mapped[str]
+    code_verifier: Mapped[str]
+    nonce: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )

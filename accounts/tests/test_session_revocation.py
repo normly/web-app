@@ -15,7 +15,6 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountGoogleIdentityRepository,
     PostgresAccountRepository,
     PostgresAccountSessionRepository,
-    PostgresOAuthStateRepository,
 )
 from tests.auth_support import register_and_sign_in
 
@@ -255,26 +254,15 @@ def test_verify_email_refuses_a_blocked_account_without_consuming_the_link(clien
 def test_a_google_link_to_a_foreign_registration_removes_the_registrants_way_in(
     client, db_session
 ):
-    from normly_accounts.dependencies import get_google_oauth_client
+    from tests.google_support import google_callback, override_google_client, seed_state
 
     attacker = _register(client, "pre-hijack-google@example.de", "attacker secret")
-    profile = GoogleProfile(
+    override_google_client(client.app, GoogleProfile(
         subject_id="owner-sub", email="pre-hijack-google@example.de", email_verified=True
-    )
+    ))
+    seed_state(db_session, "owner-state")
 
-    class _Fake:
-        def exchange_code(self, code, redirect_uri):
-            return profile
-
-    client.app.dependency_overrides[get_google_oauth_client] = lambda: _Fake()
-    now = datetime.now(timezone.utc)
-    PostgresOAuthStateRepository(db_session).create_state(
-        state="owner-state", created_at=now, expires_at=now + timedelta(minutes=10)
-    )
-
-    response = client.get(
-        "/v1/accounts/google/callback", params={"code": "c", "state": "owner-state"}
-    )
+    response = google_callback(client, {"code": "c", "state": "owner-state"})
 
     assert response.status_code == 200
     assert not _session_valid(client, attacker)

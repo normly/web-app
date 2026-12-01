@@ -1180,11 +1180,16 @@ class OAuthState:
     An anonymous, single-use CSRF-protection token for an OAuth `state`
     parameter. Created before any account or email is known -- unlike
     AccountToken, which always has exactly one of account_id/email, this
-    carries no identity at all. Exists purely to prove the browser that
-    completes the OAuth callback is the same one that started it.
+    carries no identity at all. binding_hash is the SHA-256 of a random value
+    the BFF keeps in the starting browser's cookie: only that browser can
+    complete the callback (REQ-SEC-009). code_verifier (PKCE) and nonce stay
+    on the server until the code exchange.
     """
     id: uuid.UUID
     state: str
+    binding_hash: str
+    code_verifier: str
+    nonce: str
     created_at: datetime
     expires_at: datetime
     used_at: datetime | None
@@ -1564,10 +1569,17 @@ class OAuthStateRepository(Protocol):
     """
 
     def create_state(
-        self, *, state: str, created_at: datetime, expires_at: datetime
+        self, *, state: str, binding_hash: str, code_verifier: str, nonce: str,
+        created_at: datetime, expires_at: datetime,
     ) -> OAuthState: ...
 
-    def consume_state(self, state: str) -> OAuthState | None: ...
+    def consume_state(self, state: str, binding_hash: str) -> OAuthState | None:
+        """
+        Marks the state used and returns it only if it is open and bound to
+        binding_hash. A state presented with another binding stays open for
+        the browser it belongs to.
+        """
+        ...
 
     def delete_states_before(self, cutoff: datetime) -> None: ...
 
