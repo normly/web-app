@@ -412,9 +412,9 @@ the chat service also limits what one account stores per UTC day
 values fail the start.
 
 The limits bound what an account keeps, not how often it asks: a deleted
-chat and its questions no longer count. They are counted from the stored
-rows without a lock, so requests running at the same moment can exceed a
-limit by the number of those requests.
+chat and its questions no longer count. Requests of one signed-in account
+that arrive at the same moment are answered one after the other, so they
+cannot pass a limit together.
 
 | Variable | Meaning | Default |
 |---|---|---|

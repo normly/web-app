@@ -3239,6 +3239,14 @@ class PostgresChatRepository(ChatRepository):
         ).scalars()
         return [_chat_session_to_domain(row) for row in rows]
 
+    def lock_chat_storage(self, account_id: uuid.UUID) -> None:
+        # A transaction-scoped advisory lock: no row is locked, so nothing
+        # else that touches the account waits for a chat answer.
+        self._session.execute(
+            sa.text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"chat-storage:{account_id}"},
+        )
+
     def count_sessions_created_since(self, account_id: uuid.UUID, since: datetime) -> int:
         return self._session.execute(
             select(sa.func.count()).select_from(ChatSessionORM).where(

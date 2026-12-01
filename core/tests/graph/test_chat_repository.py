@@ -293,3 +293,26 @@ def test_stored_chats_of_an_account_are_counted_from_a_point_in_time(db_session)
     assert repo.count_questions_since(account.id, since) == 2
     assert repo.count_sessions_created_since(other.id, since) == 1
     assert repo.count_questions_since(other.id, since) == 0
+
+
+def test_the_chat_storage_lock_of_an_account_holds_until_its_transaction_ends(migrated_engine):
+    import uuid
+
+    import pytest
+    import sqlalchemy as sa
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    account_id, other_id = uuid.uuid4(), uuid.uuid4()
+    with Session(migrated_engine) as holder, Session(migrated_engine) as waiter:
+        PostgresChatRepository(holder).lock_chat_storage(account_id)
+
+        waiter.execute(sa.text("SET LOCAL lock_timeout = '200ms'"))
+        PostgresChatRepository(waiter).lock_chat_storage(other_id)  # another account: free
+        with pytest.raises(OperationalError):
+            PostgresChatRepository(waiter).lock_chat_storage(account_id)
+        waiter.rollback()
+
+        holder.commit()
+        PostgresChatRepository(waiter).lock_chat_storage(account_id)  # released with the commit
+        waiter.rollback()

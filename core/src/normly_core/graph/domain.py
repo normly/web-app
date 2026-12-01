@@ -1069,6 +1069,13 @@ class ChatRepository(Protocol):
 
     def list_sessions_for_account(self, account_id: uuid.UUID) -> list[ChatSession]: ...
 
+    def lock_chat_storage(self, account_id: uuid.UUID) -> None:
+        """
+        Serialises the account's stored-chat limit checks until the current
+        transaction ends, so concurrent requests cannot both pass a count.
+        """
+        ...
+
     def count_sessions_created_since(self, account_id: uuid.UUID, since: datetime) -> int:
         """Sessions of the account created at or after `since` (REQ-SEC-010)."""
         ...
