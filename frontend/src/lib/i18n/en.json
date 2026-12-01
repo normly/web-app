@@ -9,6 +9,7 @@
     "quotaExhaustedAnonymous": "You have used all AI answers available without signing in today. Sign in to get more, or try again from {time}.",
     "poolExhausted": "AI answers are currently at capacity, available again from {time}. Search and norm information (validity, successors, references) keep working.",
     "poolExhaustedAnonymous": "AI answers are currently at capacity, available again from {time}. Sign in to keep using them. Search and norm information (validity, successors, references) keep working.",
+    "storageLimitReached": "You have reached today's maximum of saved chats and questions. Possible again from {time}.",
     "rateLimited": "Too many requests in a short time. Please wait a minute and try again.",
     "messageTooLong": "Your question is too long. Please shorten it to at most {max} characters.",
     "inputPlaceholder": "Ask a question…",

@@ -34,6 +34,10 @@ export async function chatErrorNotice(
   const detail = body?.detail;
   if (response.status === 429 && isBudgetDetail(detail)) {
     const time = formatResetTime(detail.resets_at, locale, now);
+    // An account's daily limit on stored chats (REQ-SEC-010).
+    if (detail.reason === "storage_limit_reached") {
+      return interpolate(t("chat.storageLimitReached"), { time });
+    }
     const key: TranslationKey =
       detail.reason === "quota_exhausted"
         ? detail.anonymous ? "chat.quotaExhaustedAnonymous" : "chat.quotaExhausted"
