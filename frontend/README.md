@@ -69,24 +69,36 @@ Cookies under the bare names are not read in production; the middleware
 expires leftovers. The switch to the prefix therefore signed everyone out
 once.
 
-## Deployment note: Google OAuth redirect URI
+## Google sign-in
 
-`accounts/`'s Google OAuth callback (`accounts/src/normly_accounts/routers/
-google.py`) reads its own `NORMLY_GOOGLE_REDIRECT_URI`, defaulting to
-`http://localhost:8000/v1/accounts/google/callback` (`accounts/`'s own
-callback endpoint) if unset.
+The browser only ever talks to this frontend; `accounts/` is reached
+server-side. `/api/auth/google/login` asks `accounts/` for Google's
+authorization URL and sends the browser straight to Google.
+`/api/auth/google/callback` receives Google's redirect, hands code and
+state to `accounts/` and sets the session cookie.
 
-This is a separate setting, in `accounts/`'s deployment config -- not this
-frontend's. It **must** be set to this frontend's own public URL plus
-`/api/auth/google/callback` (e.g. `https://app.example.de/api/auth/google/
-callback`), so that Google redirects the browser back through this
-frontend's Route Handler, which sets the session token as an `httpOnly`
-cookie (see `src/lib/session-cookies.ts`).
+The flow is bound to the browser that started it (REQ-SEC-009): the login
+route sets a random value in the `normly_oauth_binding` cookie
+(`__Host-normly_oauth_binding` in production; `HttpOnly`, `SameSite=Lax`,
+ten minutes) and sends it to `accounts/`, which stores its hash with the
+OAuth state, the PKCE code verifier and the OpenID nonce. The callback
+proceeds only with that cookie, and `accounts/` accepts the state only for
+the same value. `Lax` is required here: Google's redirect back is a
+cross-site navigation, which does not carry `Strict` cookies. Set and clear
+the cookie only through `src/lib/oauth-binding.ts`.
 
-If `NORMLY_GOOGLE_REDIRECT_URI` is left at its default, or misconfigured to
-point at `accounts/`'s own callback endpoint instead, Google redirects the
-browser straight to `accounts/` after login. `accounts/`'s callback returns
-the session token directly in a JSON response body, not a cookie -- silently
-defeating this app's BFF token-confinement design for that one login path
-(the token would be exposed to page JavaScript/history instead of staying
-`httpOnly`).
+All redirects after the callback go to `NORMLY_PUBLIC_BASE_URL`, not to
+the request URL, which behind the reverse proxy is the container's own
+listen address.
+
+### Deployment note: Google OAuth redirect URI
+
+`accounts/` reads `NORMLY_GOOGLE_REDIRECT_URI` (default
+`http://localhost:3000/api/auth/google/callback`, for local development).
+It is a setting in `accounts/`'s deployment config, not this frontend's,
+and it **must** be this frontend's own public URL plus
+`/api/auth/google/callback` (e.g.
+`https://app.example.de/api/auth/google/callback`), the same URL as
+registered with Google. `accounts/`'s own `/v1/accounts/google/*`
+endpoints accept only `POST` from this frontend's server; a redirect URI
+pointing at them leads to an error page, not a sign-in.
