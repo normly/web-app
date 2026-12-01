@@ -408,8 +408,13 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
 Every question of a signed-in account is stored, graph answers included, so
 the chat service also limits what one account stores per UTC day
 (REQ-SEC-010). Beyond either limit a request answers 429 with the reason
-`storage_limit_reached` and the reset time, and nothing is stored. A deleted
-chat no longer counts. Invalid values fail the start.
+`storage_limit_reached` and the reset time, and nothing is stored. Invalid
+values fail the start.
+
+The limits bound what an account keeps, not how often it asks: a deleted
+chat and its questions no longer count. They are counted from the stored
+rows without a lock, so requests running at the same moment can exceed a
+limit by the number of those requests.
 
 | Variable | Meaning | Default |
 |---|---|---|
