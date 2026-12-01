@@ -907,6 +907,12 @@ class ChatMessageORM(Base):
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
 
+    __table_args__ = (
+        # Created by the 0046 migration: an account's questions of the day
+        # are counted per session from a point in time (REQ-SEC-010).
+        sa.Index("ix_chat_message_session_id_created_at", "session_id", "created_at"),
+    )
+
 
 class ChatMessageCitationORM(Base):
     __tablename__ = "chat_message_citation"

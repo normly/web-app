@@ -9,11 +9,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from normly_core.input_validation import Jurisdiction, multi_line_text
+from normly_core.input_validation import Jurisdiction, OpaqueToken, multi_line_text
 
 
 class ChatRequest(BaseModel):
-    session_token: str | None = None
+    session_token: OpaqueToken | None = None
     # Stored with every new session, so only a served jurisdiction (REQ-SEC-010).
     jurisdiction: Jurisdiction
     language: Literal["de", "en"]

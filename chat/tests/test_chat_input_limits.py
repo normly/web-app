@@ -80,6 +80,16 @@ def test_every_served_jurisdiction_is_answered(client, jurisdiction):
     assert _ask(client, jurisdiction=jurisdiction).status_code == 200
 
 
+@pytest.mark.parametrize("session_token", ["a\x00b", "a b", "x" * 257])
+def test_a_malformed_chat_session_token_is_refused(client, db_session, signed_in, session_token):
+    before = _stored(db_session)
+
+    response = _ask(client, "limit-a@example.de", session_token=session_token)
+
+    assert response.status_code == 400
+    assert _stored(db_session) == before
+
+
 @pytest.mark.parametrize("message", ["a\x00b", "a\x1bb"])
 def test_a_message_with_a_control_character_is_refused(client, message):
     assert _ask(client, message=message).status_code == 400
@@ -96,8 +106,11 @@ def _assert_storage_limit(response, before, db_session):
     detail = response.json()["detail"]
     assert detail["reason"] == "storage_limit_reached"
     assert detail["anonymous"] is False
-    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).date()
-    assert detail["resets_at"] == f"{tomorrow.isoformat()}T00:00:00Z"
+    # The request may have run on either side of midnight UTC.
+    today = datetime.now(timezone.utc).date()
+    assert detail["resets_at"] in {
+        f"{(today + timedelta(days=offset)).isoformat()}T00:00:00Z" for offset in (0, 1)
+    }
     assert 0 < int(response.headers["Retry-After"]) <= 86_400
     assert _stored(db_session) == before
 

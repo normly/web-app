@@ -75,7 +75,9 @@ class ApiClient:
                 f"{self._base_url}/v1/documents",
                 params={"issuer": issuer, "designation": designation, "jurisdiction": jurisdiction},
             )
-        if response.status_code == 404:
+        # 400: api/ refuses a designation it cannot look up (too long, a
+        # control character; REQ-SEC-010) -- no such document, not an outage.
+        if response.status_code in (400, 404):
             return None
         _raise_for_status(response)
         return response.json()
