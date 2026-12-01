@@ -1365,7 +1365,7 @@ offers both with confirmation.
 | `publisher` | contract partners for publisher accounts (ADR-030) | none (organization names) | until removed by the operator | operator |
 | `account_invitation` | open or expired invitation | e-mail address, invited role | until accepted or withdrawn; expired ones 30 days after expiry | administrator; cleanup command |
 | `admin_audit_log` | record of administrative actions (ADR-030) | account IDs only, no e-mail address | 2 years | cleanup command |
-| `oauth_state` | CSRF protection of the Google sign-in | none (random value) | unchanged (1 hour) | existing cleanup |
+| `oauth_state` | CSRF protection of the Google sign-in, bound to the starting browser (REQ-SEC-009) | none (random values: state, PKCE verifier, nonce, hash of the browser's binding cookie) | unchanged (1 hour) | existing cleanup |
 | `watchlist` | watchlist | account reference, interests | until account deletion or removal by the person | person; account deletion |
 | `notification` | notifications | account reference, watched work | read 60 days, unread 365 days after creation | cleanup command; account deletion |
 | `notified_edge`, `notified_retirement`, `rights_notification_baseline` | bookkeeping against duplicate notifications | account reference | until account deletion | account deletion |
