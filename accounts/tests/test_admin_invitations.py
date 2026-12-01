@@ -43,6 +43,23 @@ def test_create_and_list_publishers(client, db_session):
     assert [p["name"] for p in client.get("/v1/admin/publishers", headers=headers).json()] == ["DIN Media"]
 
 
+@pytest.mark.parametrize("name", ["a\x00b", "line\nbreak", "x" * 201])
+def test_a_publisher_name_with_a_control_character_or_too_long_is_rejected(client, db_session, name):
+    _, headers = make_admin(db_session)
+    response = client.post("/v1/admin/publishers", json={"name": name}, headers=headers)
+    assert response.status_code == 400
+    assert client.get("/v1/admin/publishers", headers=headers).json() == []
+
+
+def test_a_multi_line_invitation_message_is_kept(client, db_session, email_sender):
+    _, headers = make_admin(db_session)
+    response = client.post("/v1/admin/invitations", headers=headers, json={
+        "email": "x@example.de", "role": "user", "message": "Hallo,\r\nwie besprochen.",
+    })
+    assert response.status_code == 201
+    assert "wie besprochen." in email_sender.sent[0]["body"]
+
+
 def test_invite_a_publisher_sends_the_mail_with_the_personal_message(client, db_session, email_sender):
     admin, headers = make_admin(db_session)
     publisher = make_publisher(db_session)
@@ -66,6 +83,7 @@ def test_invite_a_publisher_sends_the_mail_with_the_personal_message(client, db_
     {"email": "x@example.de", "role": "publisher"},  # missing publisher
     {"email": "x@example.de", "role": "user", "publisher_id": "00000000-0000-0000-0000-000000000001"},
     {"email": "x@example.de", "role": "user", "message": "x" * 501},
+    {"email": "x@example.de", "role": "user", "message": "a\x00b"},  # REQ-SEC-010
     {"email": "x@example.de", "role": "publisher", "publisher_id": "00000000-0000-0000-0000-000000000001"},
 ])
 def test_invalid_invitations_are_rejected_with_400(client, db_session, payload):

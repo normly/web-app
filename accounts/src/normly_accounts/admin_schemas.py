@@ -7,13 +7,16 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_validator
+from pydantic import BaseModel, EmailStr, StringConstraints, model_validator
 
 from normly_core.graph.domain import BlockReason, Role
+from normly_core.input_validation import multi_line_text, single_line_text
 
 from normly_accounts.schemas import Locale
 
-PublisherName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+PublisherName = Annotated[
+    single_line_text(200), StringConstraints(strip_whitespace=True, min_length=1),
+]
 
 
 class CreatePublisherRequest(BaseModel):
@@ -45,7 +48,7 @@ class CreateInvitationRequest(BaseModel):
     role: Role
     publisher_id: uuid.UUID | None = None
     locale: Locale = "de"
-    message: str | None = Field(default=None, max_length=500)
+    message: multi_line_text(500) | None = None
 
     @model_validator(mode="after")
     def _check_binding(self) -> "CreateInvitationRequest":

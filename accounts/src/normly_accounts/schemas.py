@@ -13,6 +13,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from normly_core.graph.domain import canonical_email
+from normly_core.input_validation import single_line_text
 
 from normly_accounts.password_policy import MATCHES_EMAIL, password_problem
 
@@ -70,9 +71,14 @@ class LogoutRequest(BaseModel):
     session_token: str
 
 
+# A name is shown in every session lookup, the admin lists and the export, so
+# it is bounded and single-line (REQ-SEC-010).
+PersonName = single_line_text(100)
+
+
 class UpdateProfileRequest(BaseModel):
-    first_name: str | None = None
-    last_name: str | None = None
+    first_name: PersonName | None = None
+    last_name: PersonName | None = None
     notification_preference: str | None = None
     locale: Locale | None = None
 
