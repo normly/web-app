@@ -7,7 +7,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, EmailStr, model_validator
+from pydantic import (
+    AfterValidator, BaseModel, BeforeValidator, EmailStr, Field, model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from normly_core.graph.domain import canonical_email
@@ -90,6 +92,29 @@ class AccountResponse(BaseModel):
 class SessionResponse(BaseModel):
     session_token: str
     account: AccountResponse
+
+
+# The BFF's per-browser binding value (REQ-SEC-009): random, at least 32
+# characters; the bound only keeps oversized input out.
+OAuthBinding = Annotated[str, Field(min_length=32, max_length=256)]
+
+
+class GoogleLoginRequest(BaseModel):
+    binding: OAuthBinding
+
+
+class GoogleLoginResponse(BaseModel):
+    authorization_url: str
+
+
+class GoogleCallbackRequest(BaseModel):
+    # Google sends EITHER `code` or `error` -- "Cancel" on the consent screen
+    # yields `error=access_denied` and no code -- so neither is required.
+    state: str = Field(max_length=256)
+    binding: OAuthBinding
+    code: str | None = Field(default=None, max_length=2048)
+    error: str | None = Field(default=None, max_length=256)
+    locale: Literal["de", "en"] = "de"
 
 
 class PasswordResetRequestRequest(BaseModel):

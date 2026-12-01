@@ -5,12 +5,11 @@
 from __future__ import annotations
 
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from normly_core.graph.domain import canonical_email
@@ -23,10 +22,15 @@ from normly_core.graph.postgres.repositories import (
 
 from normly_accounts.credentials import reset_credentials
 from normly_accounts.dependencies import get_google_oauth_client, get_session
-from normly_accounts.google_oauth import GoogleOAuthClient
+from normly_accounts.google_oauth import GoogleOAuthClient, IdTokenError
 from normly_accounts.routers.login import _create_session_response
-from normly_accounts.schemas import SessionResponse
-from normly_accounts.security import generate_token
+from normly_accounts.schemas import (
+    GoogleCallbackRequest,
+    GoogleLoginRequest,
+    GoogleLoginResponse,
+    SessionResponse,
+)
+from normly_accounts.security import generate_token, hash_oauth_binding, pkce_challenge
 
 google_router = APIRouter(prefix="/v1/accounts/google", tags=["google"])
 
@@ -35,60 +39,75 @@ _STATE_RETENTION = timedelta(hours=1)
 
 
 def _redirect_uri() -> str:
+    # Google sends the browser back to the frontend's BFF route, never here:
+    # this service is reached server-side only (frontend/README.md).
     return os.environ.get(
-        "NORMLY_GOOGLE_REDIRECT_URI", "http://localhost:8000/v1/accounts/google/callback"
+        "NORMLY_GOOGLE_REDIRECT_URI", "http://localhost:3000/api/auth/google/callback"
     )
 
 
-@google_router.get("/login")
+@google_router.post("/login", response_model=GoogleLoginResponse)
 def google_login(
+    body: GoogleLoginRequest,
     session: Session = Depends(get_session),
     google_client: GoogleOAuthClient = Depends(get_google_oauth_client),
-) -> RedirectResponse:
+) -> GoogleLoginResponse:
+    """
+    Called server-side by the frontend's BFF, never by a browser: the BFF
+    keeps `binding` in an HttpOnly cookie on its own origin and sends the
+    browser on to the returned URL itself. Only that browser can then
+    complete the callback (REQ-SEC-009). The state lives in the database
+    because the BFF's server-side calls carry no browser cookies.
+    """
     state = generate_token()
+    # 64 random bytes give an 86-character verifier, within RFC 7636's 43-128.
+    code_verifier = secrets.token_urlsafe(64)
+    nonce = generate_token()
     now = datetime.now(timezone.utc)
     state_repo = PostgresOAuthStateRepository(session)
-    # Server-side, DB-backed state, not a cookie: Google redirects the
-    # browser back through this frontend's own BFF callback route (per
-    # NORMLY_GOOGLE_REDIRECT_URI's documented, mandatory convention -- see
-    # frontend/README.md), and that route's server-side fetch to this
-    # endpoint carries no browser cookies at all. Both endpoints instead
-    # share this same database.
     state_repo.delete_states_before(now - _STATE_RETENTION)
-    state_repo.create_state(state=state, created_at=now, expires_at=now + _STATE_TTL)
+    state_repo.create_state(
+        state=state, binding_hash=hash_oauth_binding(body.binding),
+        code_verifier=code_verifier, nonce=nonce,
+        created_at=now, expires_at=now + _STATE_TTL,
+    )
     session.commit()
-    url = google_client.build_authorization_url(_redirect_uri(), state)
-    return RedirectResponse(url, status_code=302)
+    url = google_client.build_authorization_url(
+        _redirect_uri(), state, pkce_challenge(code_verifier), nonce
+    )
+    return GoogleLoginResponse(authorization_url=url)
 
 
-@google_router.get("/callback", response_model=SessionResponse)
+@google_router.post("/callback", response_model=SessionResponse)
 def google_callback(
-    state: str,
-    code: str | None = None,
-    error: str | None = None,
-    locale: Literal["de", "en"] = "de",
+    body: GoogleCallbackRequest,
     session: Session = Depends(get_session),
     google_client: GoogleOAuthClient = Depends(get_google_oauth_client),
 ) -> SessionResponse:
-    if PostgresOAuthStateRepository(session).consume_state(state) is None:
+    # The state counts only together with the binding of the browser that
+    # started the flow, so the sign-in completes in that browser only
+    # (REQ-SEC-009).
+    stored = PostgresOAuthStateRepository(session).consume_state(
+        body.state, hash_oauth_binding(body.binding)
+    )
+    if stored is None:
         raise HTTPException(status_code=400, detail="Google OAuth state mismatch")
 
-    # Google redirects back here with EITHER `code` or `error` -- clicking
-    # "Cancel" on the consent screen yields `?error=access_denied` and no
-    # code. Declaring `code` as required would turn that ordinary outcome
-    # into a 422 from FastAPI's own validation instead of the 400 the design
-    # spec mandates. Google's raw `error` value is never echoed back: it is
-    # third-party input and tells the caller nothing they can act on.
-    if error is not None or code is None:
+    # Google's raw `error` value is never echoed back: it is third-party
+    # input and tells the caller nothing they can act on.
+    if body.error is not None or body.code is None:
         raise HTTPException(status_code=400, detail="Google OAuth was cancelled or failed")
 
     try:
-        profile = google_client.exchange_code(code, _redirect_uri())
-    except httpx.HTTPError:
-        # An expired/replayed code or a misconfigured client secret makes
-        # Google answer non-2xx, which raise_for_status() turns into an
-        # HTTPStatusError; transport failures raise other HTTPError
-        # subclasses. Neither is a bug in this service, so neither is a 500.
+        profile = google_client.exchange_code(
+            body.code, _redirect_uri(), stored.code_verifier, stored.nonce
+        )
+    except (httpx.HTTPError, IdTokenError):
+        # An expired/replayed code, a wrong PKCE verifier or a misconfigured
+        # client secret makes Google answer non-2xx, which raise_for_status()
+        # turns into an HTTPStatusError; transport failures raise other
+        # HTTPError subclasses; an ID token with another nonce belongs to a
+        # different flow. None is a bug in this service, so none is a 500.
         raise HTTPException(status_code=400, detail="Google OAuth token exchange failed")
 
     google_repo = PostgresAccountGoogleIdentityRepository(session)
@@ -126,7 +145,7 @@ def google_callback(
             # here: it can only create a new Google-only account reachable
             # by this very Google subject.
             account = account_repo.create_account(
-                email=profile.email, password_hash=None, locale=locale
+                email=profile.email, password_hash=None, locale=body.locale
             )
         try:
             google_repo.link_google_identity(

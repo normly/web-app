@@ -128,31 +128,14 @@ def test_full_email_password_lifecycle(client, db_session):
 
 
 def test_google_and_magic_link_can_resolve_to_the_same_account(client, db_session):
-    from normly_accounts.dependencies import get_google_oauth_client
+    from tests.google_support import google_callback, override_google_client, seed_state
 
-    class _FakeGoogleOAuthClient:
-        def build_authorization_url(self, redirect_uri, state):
-            return f"https://accounts.google.com/o/oauth2/v2/auth?state={state}"
+    override_google_client(client.app, GoogleProfile(
+        subject_id="capstone-sub", email="both@example.de", email_verified=True
+    ))
+    seed_state(db_session, "s")
 
-        def exchange_code(self, code, redirect_uri):
-            return GoogleProfile(
-                subject_id="capstone-sub", email="both@example.de", email_verified=True
-            )
-
-    client.app.dependency_overrides[get_google_oauth_client] = _FakeGoogleOAuthClient
-    from datetime import datetime, timedelta, timezone
-
-    from normly_core.graph.postgres.repositories import PostgresOAuthStateRepository
-
-    now = datetime.now(timezone.utc)
-    PostgresOAuthStateRepository(db_session).create_state(
-        state="s", created_at=now, expires_at=now + timedelta(minutes=10)
-    )
-    db_session.commit()
-
-    google_login = client.get(
-        "/v1/accounts/google/callback", params={"code": "c", "state": "s"}
-    )
+    google_login = google_callback(client, {"code": "c", "state": "s"})
     assert google_login.status_code == 200
     account_id = google_login.json()["account"]["id"]
 

@@ -3101,7 +3101,8 @@ class PostgresAccountTokenRepository(AccountTokenRepository):
 
 def _oauth_state_to_domain(orm: OAuthStateORM) -> OAuthState:
     return OAuthState(
-        id=orm.id, state=orm.state, created_at=orm.created_at,
+        id=orm.id, state=orm.state, binding_hash=orm.binding_hash,
+        code_verifier=orm.code_verifier, nonce=orm.nonce, created_at=orm.created_at,
         expires_at=orm.expires_at, used_at=orm.used_at,
     )
 
@@ -3111,22 +3112,25 @@ class PostgresOAuthStateRepository(OAuthStateRepository):
         self._session = session
 
     def create_state(
-        self, *, state: str, created_at: datetime, expires_at: datetime,
+        self, *, state: str, binding_hash: str, code_verifier: str, nonce: str,
+        created_at: datetime, expires_at: datetime,
     ) -> OAuthState:
         orm = OAuthStateORM(
-            id=uuid.uuid4(), state=state, created_at=created_at,
+            id=uuid.uuid4(), state=state, binding_hash=binding_hash,
+            code_verifier=code_verifier, nonce=nonce, created_at=created_at,
             expires_at=expires_at, used_at=None,
         )
         self._session.add(orm)
         self._session.flush()
         return _oauth_state_to_domain(orm)
 
-    def consume_state(self, state: str) -> OAuthState | None:
+    def consume_state(self, state: str, binding_hash: str) -> OAuthState | None:
         now = datetime.now(timezone.utc)
         result = self._session.execute(
             sa.update(OAuthStateORM)
             .where(
                 OAuthStateORM.state == state,
+                OAuthStateORM.binding_hash == binding_hash,
                 OAuthStateORM.used_at.is_(None),
                 OAuthStateORM.expires_at > now,
             )

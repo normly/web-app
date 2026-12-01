@@ -183,6 +183,7 @@ Split into chapters so that readers can read selectively instead of the whole do
 | [`REQ-SEC-006`](03-requirements.md#req-sec-006-limits-on-sign-in-and-account-mails-no-account-enumeration) | Limits on sign-in and account mails; no account enumeration | 3.13 |
 | [`REQ-SEC-007`](03-requirements.md#req-sec-007-password-policy) | Password policy | 3.13 |
 | [`REQ-SEC-008`](03-requirements.md#req-sec-008-cross-site-request-protection-for-state-changing-requests) | Cross-site request protection for state-changing requests | 3.13 |
+| [`REQ-SEC-009`](03-requirements.md#req-sec-009-sign-in-with-google-bound-to-the-starting-browser) | Sign-in with Google bound to the starting browser | 3.13 |
 
 ### REQ-DRM — Protected display and offline use
 

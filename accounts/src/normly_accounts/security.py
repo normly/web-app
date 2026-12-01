@@ -45,3 +45,18 @@ def generate_token() -> str:
     characters, well above any brute-force-relevant length.
     """
     return secrets.token_urlsafe(32)
+
+
+def hash_oauth_binding(binding: str) -> str:
+    """
+    The stored form of the BFF's per-browser OAuth binding value
+    (REQ-SEC-009). The value itself is a random cookie secret; only its
+    SHA-256 is kept, so a database read alone cannot complete a sign-in.
+    """
+    return hashlib.sha256(binding.encode("utf-8")).hexdigest()
+
+
+def pkce_challenge(code_verifier: str) -> str:
+    """The S256 code challenge for a PKCE code verifier (RFC 7636, 4.2)."""
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")

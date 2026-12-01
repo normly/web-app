@@ -1132,6 +1132,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Acceptance test:** A form on a foreign origin that posts sign-in data for another account as `text/plain` leaves the visitor's session unchanged; the same request from the instance's own origin with `application/json` signs in.
 
+### REQ-SEC-009 — Sign-in with Google bound to the starting browser
+
+**Statement:** A sign-in with Google can only be completed in the browser that started it. When the sign-in starts, the web application's own server sets a random value in a short-lived cookie (`HttpOnly`, `SameSite=Lax`, ten minutes; in production with the `__Host-` prefix) and stores only its hash with the single-use OAuth state. The return from Google signs in only if the state is open, not expired and was issued for the value in that browser's cookie; otherwise nobody is signed in and the state stays open for the browser it belongs to. The cookie is removed on every return. The flow uses PKCE with the `S256` method and an OpenID `nonce`: the code verifier and the nonce stay on the server, and the account is taken only from an ID token whose issuer, audience, expiry and nonce match this sign-in. The browser is never sent to an internal service address; every redirect after the return goes to the public address configured through `NORMLY_PUBLIC_BASE_URL`.
+
+**Rationale:** A state that only has to exist does not show which browser started the sign-in, so a return could complete in a browser other than the one that began it, and that browser would then be signed in to an account that is not its user's. The cookie can only be set by the application's own origin and only in the starting browser. `SameSite=Strict` would keep the cookie out of Google's redirect back, which is a cross-site navigation. PKCE ties the authorization code to the server that requested it, and the nonce ties the ID token to this very sign-in. The services behind the web application are not reachable from the internet, and behind the reverse proxy the request address is an internal one, so redirects use the configured public address.
+
+**Acceptance criteria:** A return with a valid state but without the binding cookie, or with the cookie of another sign-in, signs nobody in, does not call Google and leaves the state usable for its own browser; Google's authorization URL carries `code_challenge` with `code_challenge_method=S256` and a `nonce`, and the code exchange sends the matching verifier; an ID token with another nonce, audience or issuer, or an expired one, signs nobody in; the start of a sign-in sends the browser directly to Google, and every redirect afterwards to the public address; in production, an unset public address answers the return with 500.
+
+**Acceptance test:** A return link that one browser obtained from its own sign-in with Google, opened in another browser, leaves that browser signed out; the same link in the starting browser signs in.
+
 ## 3.14 Protected display and offline use
 
 This section defines requirements for the display of licensed full texts. The goal is that content is fully usable within the application — also offline — without this producing copies that can be passed on. The protection works as a deterrent and through traceability, not absolutely; this limitation is deliberate and is to be stated openly towards publishers.
