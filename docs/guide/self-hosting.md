@@ -102,6 +102,12 @@ Point the instance at managed services instead of the bundled ones:
 
 Ports 80 and 443 must be reachable from the internet for Let's Encrypt.
 
+The frontend sends its own security headers (Content-Security-Policy and
+others, REQ-SEC-011). The edge Caddy adds `Strict-Transport-Security`,
+starting with a one-day lifetime (`NORMLY_HSTS_MAX_AGE`); see the operations
+guide for raising it. Behind your own reverse proxy instead of Caddy, add
+HSTS there.
+
 ## Configuration reference
 
 All variables are documented inline in `.env.example`. Frontend-specific

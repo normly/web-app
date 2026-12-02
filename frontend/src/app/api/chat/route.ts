@@ -30,6 +30,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // cookie only, never in the body the browser can read.
   const { session_token: _sessionToken, ...browserBody } = body;
   const response = NextResponse.json(browserBody, { status: backendResponse.status });
+  // A refusal (spent quota, daily limit, rate limit) says when to retry.
+  const retryAfter = backendResponse.headers.get("Retry-After");
+  if (retryAfter) {
+    response.headers.set("Retry-After", retryAfter);
+  }
 
   if (backendResponse.ok && typeof body.session_token === "string") {
     applySessionCookies(response, { chatSessionToken: body.session_token });

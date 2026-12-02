@@ -43,6 +43,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const config = getInstanceConfig();
   const initialLocale = await resolveInitialLocale();
   const initialJurisdiction = await resolveInitialJurisdiction();
+  // Set by the middleware with the request's CSP (REQ-SEC-011).
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang={initialLocale}
@@ -50,7 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       style={{ "--brand": config.brandColorHsl } as React.CSSProperties}
     >
       <body>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={nonce}>
           <LocaleProvider initialLocale={initialLocale}>
             <JurisdictionProvider initialJurisdiction={initialJurisdiction}>
               <ServiceWorkerRegistration />

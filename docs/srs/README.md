@@ -184,6 +184,8 @@ Split into chapters so that readers can read selectively instead of the whole do
 | [`REQ-SEC-007`](03-requirements.md#req-sec-007-password-policy) | Password policy | 3.13 |
 | [`REQ-SEC-008`](03-requirements.md#req-sec-008-cross-site-request-protection-for-state-changing-requests) | Cross-site request protection for state-changing requests | 3.13 |
 | [`REQ-SEC-009`](03-requirements.md#req-sec-009-sign-in-with-google-bound-to-the-starting-browser) | Sign-in with Google bound to the starting browser | 3.13 |
+| [`REQ-SEC-010`](03-requirements.md#req-sec-010-limits-on-user-input-and-stored-content) | Limits on user input and stored content | 3.13 |
+| [`REQ-SEC-011`](03-requirements.md#req-sec-011-http-security-headers) | HTTP security headers | 3.13 |
 | [`REQ-SEC-012`](03-requirements.md#req-sec-012-session-tokens-only-in-httponly-cookies) | Session tokens only in HttpOnly cookies | 3.13 |
 
 ### REQ-DRM — Protected display and offline use

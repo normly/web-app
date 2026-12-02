@@ -328,6 +328,39 @@ running, `current_tag` is unchanged. Running the same `rollback` command again i
 rebuilds the schema from the backup each time. On success the failed-rollout
 marker is cleared.
 
+## HTTPS and HSTS
+
+The edge Caddy sends `Strict-Transport-Security` (REQ-SEC-011): a browser
+that has seen it uses only HTTPS for the host for `max-age` seconds, also for
+links and typed `http://` addresses. This cannot be revoked from the server.
+If TLS fails during that time (an expired certificate, a failed renewal),
+returning visitors cannot reach the instance at all until the lifetime ends.
+
+`NORMLY_HSTS_MAX_AGE` sets the lifetime and starts at one day. Raise it in
+steps once certificate renewal and deployments have run without TLS problems:
+
+| Step | `NORMLY_HSTS_MAX_AGE` | When |
+|---|---|---|
+| Start | `86400` (1 day) | default |
+| 2 | `604800` (1 week) | after a week without TLS problems |
+| Target | `31536000` (1 year) | after another few weeks |
+
+Set the value in the VM's `.env` and recreate Caddy; no release is needed:
+
+```bash
+sudo docker compose up -d caddy
+curl -sI https://app.example.org/ | grep -i strict-transport-security
+```
+
+`includeSubDomains` and `preload` are deliberately not set: they would also
+force HTTPS on every other host of the domain, and a preload entry can hardly
+be taken back. They are a decision for the owner of the domain.
+
+The other security headers (Content-Security-Policy, `nosniff`, frame,
+referrer and permissions policies) come from the frontend itself, so an
+instance behind another reverse proxy has them too; that proxy then has to
+add HSTS itself.
+
 ## LLM cost caps
 
 normly bounds its own inference costs (ADR-029): the chat service counts the
@@ -402,6 +435,24 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
     for pool in ('anonymous', 'registered'):
         print(pool, r.pool_totals(pool=pool, day=date.today()))"
 ```
+
+### Stored chats per account
+
+Every question of a signed-in account is stored, graph answers included, so
+the chat service also limits what one account stores per UTC day
+(REQ-SEC-010). Beyond either limit a request answers 429 with the reason
+`storage_limit_reached` and the reset time, and nothing is stored. Invalid
+values fail the start.
+
+The limits bound what an account keeps, not how often it asks: a deleted
+chat and its questions no longer count. Requests of one signed-in account
+that arrive at the same moment are answered one after the other, so they
+cannot pass a limit together.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY` | New chats per account per day | 50 |
+| `NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY` | Stored questions per account per day | 500 |
 
 ## API rate limits
 

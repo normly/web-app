@@ -27,6 +27,7 @@ from normly_accounts.credentials import (
 from normly_accounts.dependencies import (
     CurrentAuth, get_current_auth, get_email_sender, get_session,
 )
+from normly_core.input_validation import OpaqueToken
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
 from normly_accounts.schemas import EmailChangeRequest, EmailRevertRequest
@@ -107,7 +108,8 @@ def request_email_change(
 
 @email_change_router.get("/confirm")
 def confirm_email_change(
-    token: str, email: str | None = None, authorization: str | None = Header(default=None),
+    token: OpaqueToken, email: str | None = None,
+    authorization: str | None = Header(default=None),
     session: Session = Depends(get_session), email_sender: EmailSender = Depends(get_email_sender),
 ) -> dict:
     tokens = PostgresAccountTokenRepository(session)

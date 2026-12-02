@@ -21,6 +21,19 @@ describe("NameAvatarSection", () => {
     global.fetch = originalFetch;
   });
 
+  it("limits both name fields to the 100 characters the server accepts", () => {
+    render(
+      <LocaleProvider initialLocale="de">
+        <NameAvatarSection
+          account={account} onAccountUpdated={vi.fn()}
+          avatarVersion={0} onAvatarChange={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByLabelText("Vorname")).toHaveAttribute("maxLength", "100");
+    expect(screen.getByLabelText("Nachname")).toHaveAttribute("maxLength", "100");
+  });
+
   it("saves the entered first and last name", async () => {
     const onAccountUpdated = vi.fn();
     global.fetch = vi.fn().mockResolvedValue(

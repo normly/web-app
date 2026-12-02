@@ -31,6 +31,7 @@ from normly_chat.schemas import (
     BudgetExhaustedResponse, ChatRequest, ChatResponse, CitationResponse,
 )
 from normly_chat.session_resolution import resolve_session
+from normly_chat.stored_chat_limits import StoredChatLimits
 from normly_chat.structural import build_structural_answer
 from normly_chat.synthesis import build_synthesis_answer
 
@@ -58,7 +59,7 @@ def chat(
     guard: BudgetGuard = Depends(get_budget_guard),
     settings: BudgetSettings = Depends(get_budget_settings),
 ) -> ChatResponse:
-    if not payload.message or not payload.jurisdiction:
+    if not payload.message:
         raise HTTPException(status_code=400, detail="message and jurisdiction are required")
     if len(payload.message) > settings.max_message_chars:
         raise HTTPException(status_code=400, detail="message_too_long")
@@ -77,8 +78,14 @@ def chat(
     chat_repo = PostgresChatRepository(session)
     chat_session = None
     if identity is not None:
+        # Checked before anything is stored or any token is spent.
+        limits = StoredChatLimits(
+            chat_repo, identity.account_id, settings, datetime.now(timezone.utc),
+        )
+        limits.check_question()
         chat_session, _ = resolve_session(
             payload.session_token, identity, payload.jurisdiction, payload.language, chat_repo,
+            before_create=limits.check_new_session,
         )
 
     labels = CitationResolver(api_client, PostgresSegmentRepository(session), payload.jurisdiction)

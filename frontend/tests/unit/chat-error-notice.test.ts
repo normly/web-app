@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import de from "@/lib/i18n/de.json";
 import { chatErrorNotice } from "@/lib/chat-error-notice";
+import { formatResetTime } from "@/lib/reset-time";
 import type { TranslationKey } from "@/lib/i18n/dictionary-keys";
 
 const t = (key: TranslationKey) =>
@@ -29,6 +30,17 @@ describe("chatErrorNotice", () => {
       t, "de", now,
     );
     expect(notice).toContain("Du hast heute alle KI-Antworten genutzt");
+  });
+
+  it("names the daily limit on stored chats with its reset time", async () => {
+    const notice = await chatErrorNotice(
+      limited({ reason: "storage_limit_reached", resets_at: "2026-10-23T00:00:00Z", anonymous: false }),
+      t, "de", now,
+    );
+    const time = formatResetTime("2026-10-23T00:00:00Z", "de", now);
+    expect(notice).toBe(
+      `Du hast heute die Höchstzahl gespeicherter Chats und Fragen erreicht. Wieder möglich ab ${time}.`,
+    );
   });
 
   it("offers sign-in to an anonymous user when a pool is spent", async () => {
