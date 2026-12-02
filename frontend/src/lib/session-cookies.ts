@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 normly contributors
 
-import type { NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 // In production both session cookies carry the __Host- prefix: the browser
 // then accepts them only as Secure, Path=/ and without Domain, so no other
@@ -77,6 +77,21 @@ export function applySessionCookies(
       cookieOptions(ACCOUNT_COOKIE_MAX_AGE_SECONDS),
     );
   }
+}
+
+// Relays an accounts/ answer that may carry a new sign-in (SessionResponse).
+// The token goes only into the HttpOnly cookie and is always removed from the
+// body, so page scripts never see it (REQ-SEC-012).
+export function sessionResponse(status: number, body: unknown): NextResponse {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json(body, { status });
+  }
+  const { session_token: sessionToken, ...browserBody } = body as Record<string, unknown>;
+  const response = NextResponse.json(browserBody, { status });
+  if (status >= 200 && status < 300 && typeof sessionToken === "string") {
+    applySessionCookies(response, { accountSessionToken: sessionToken });
+  }
+  return response;
 }
 
 // Removes the chat cookie (e.g. when the backend returned no session token,
