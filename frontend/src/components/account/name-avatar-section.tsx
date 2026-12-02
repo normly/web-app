@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
 import type { AccountSummary } from "@/lib/account-response";
 
+// The accounts service refuses longer names (REQ-SEC-010).
+const NAME_MAX_LENGTH = 100;
+
 export function NameAvatarSection({
   account, onAccountUpdated, avatarVersion, onAvatarChange,
 }: {
@@ -123,11 +126,17 @@ export function NameAvatarSection({
       <form onSubmit={saveName} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm">
           {t("account.firstNameLabel")}
-          <Input value={firstName} onChange={(event) => setFirstName(event.target.value)} />
+          <Input
+            value={firstName} maxLength={NAME_MAX_LENGTH}
+            onChange={(event) => setFirstName(event.target.value)}
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           {t("account.lastNameLabel")}
-          <Input value={lastName} onChange={(event) => setLastName(event.target.value)} />
+          <Input
+            value={lastName} maxLength={NAME_MAX_LENGTH}
+            onChange={(event) => setLastName(event.target.value)}
+          />
         </label>
         {nameStatus === "error" && (
           <p className="text-sm text-destructive">{t("account.saveNameError")}</p>

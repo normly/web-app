@@ -436,6 +436,24 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
         print(pool, r.pool_totals(pool=pool, day=date.today()))"
 ```
 
+### Stored chats per account
+
+Every question of a signed-in account is stored, graph answers included, so
+the chat service also limits what one account stores per UTC day
+(REQ-SEC-010). Beyond either limit a request answers 429 with the reason
+`storage_limit_reached` and the reset time, and nothing is stored. Invalid
+values fail the start.
+
+The limits bound what an account keeps, not how often it asks: a deleted
+chat and its questions no longer count. Requests of one signed-in account
+that arrive at the same moment are answered one after the other, so they
+cannot pass a limit together.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY` | New chats per account per day | 50 |
+| `NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY` | Stored questions per account per day | 500 |
+
 ## API rate limits
 
 The `api` service limits anonymous requests per minute (REQ-SEC-004). Each

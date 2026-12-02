@@ -874,6 +874,9 @@ class ChatSessionORM(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("session_token", name="uq_chat_session_token"),
+        # Created by the 0046 migration; chat/ counts an account's sessions
+        # and questions of the day on it (REQ-SEC-010).
+        sa.Index("ix_chat_session_account_id_created_at", "account_id", "created_at"),
     )
 
 
@@ -902,6 +905,12 @@ class ChatMessageORM(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+
+    __table_args__ = (
+        # Created by the 0046 migration: an account's questions of the day
+        # are counted per session from a point in time (REQ-SEC-010).
+        sa.Index("ix_chat_message_session_id_created_at", "session_id", "created_at"),
     )
 
 
