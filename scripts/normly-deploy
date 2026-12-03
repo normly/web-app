@@ -334,7 +334,7 @@ rollback() {
     [ -f "$NORMLY_KB_PUBLIC_KEY_FILE" ] \
       || die "NORMLY_KB_PUBLIC_KEY_FILE ($NORMLY_KB_PUBLIC_KEY_FILE) is not a file; nothing was changed"
     # The key lives on the host; the container sees it at a fixed path. The -e
-    # overrides the host path that .env passes in through env_file.
+    # overrides the host path that compose.yaml passes in from .env.
     key_args=(-v "$NORMLY_KB_PUBLIC_KEY_FILE:/kb-key.pem:ro" -e NORMLY_KB_PUBLIC_KEY_FILE=/kb-key.pem)
   fi
 

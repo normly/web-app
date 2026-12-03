@@ -7,16 +7,33 @@
 #   edge     caddy with automatic TLS     (production on a public host)
 #   tools    pipeline (ingestion), run on demand with `docker compose run`
 # Configuration comes from .env (copy .env.example). Secrets never live here.
+# Each service receives only the variables it reads, listed under
+# `environment:` without a value: Compose takes the value from .env, and a
+# variable that is not set there stays unset in the container, so code
+# defaults apply. A new NORMLY_* variable must be added to the services that
+# read it; scripts/tests/test_supply_chain.py fails otherwise (REQ-SEC-013).
 # Images come from ghcr.io/normly/web-app (built and signed by
 # .github/workflows/images.yml, defined in docker-bake.hcl); `up --build`
 # builds the same targets locally under the same names.
-# Third-party image tags pinned 2026-10-04.
+# Third-party images are pinned by tag and digest (REQ-SEC-013); Dependabot
+# (.github/dependabot.yml) proposes updates.
+#
+# Every container runs without Linux capabilities and cannot gain privileges
+# (no-new-privileges), and has memory, CPU and process limits. A container
+# that exceeds its memory limit is killed and restarted; see
+# docs/guide/operations.md#container-limits for the measured usage and how
+# to raise a limit.
 
 name: normly
 
 x-python-build: &python-build
   context: .
   dockerfile: docker/python.Dockerfile
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 512
 
 x-backend-healthcheck: &backend-healthcheck
   test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=5)"]
@@ -27,8 +44,14 @@ x-backend-healthcheck: &backend-healthcheck
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     profiles: ["bundled"]
+    <<: *hardening
+    # The entrypoint starts as root, fixes the ownership of the data
+    # directory and switches to the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: 2g
+    cpus: 2
     environment:
       POSTGRES_DB: normly
       POSTGRES_USER: normly
@@ -45,8 +68,14 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:0.35.1
+    image: ollama/ollama:0.35.1@sha256:292ee7945dfc3d5840a181f3ab86fedb1e66703e02c8af98b50f4da56b7e278c
     profiles: ["bundled"]
+    <<: *hardening
+    mem_limit: 10g
+    # No hard CPU cap: CPU inference with a cap of 4 cores ran into chat's
+    # two-minute timeout on a bigger host. Half the default weight instead, so
+    # api and chat win when the CPU is contended.
+    cpu_shares: 512
     volumes:
       - ollama-data:/root/.ollama
     healthcheck:
@@ -57,8 +86,11 @@ services:
     restart: unless-stopped
 
   ollama-pull:
-    image: ollama/ollama:0.35.1      # same tag as `ollama`
+    image: ollama/ollama:0.35.1@sha256:292ee7945dfc3d5840a181f3ab86fedb1e66703e02c8af98b50f4da56b7e278c  # same as `ollama`
     profiles: ["bundled"]
+    <<: *hardening
+    mem_limit: 256m
+    cpus: 1
     depends_on:
       ollama:
         condition: service_healthy
@@ -70,8 +102,11 @@ services:
     restart: "no"
 
   mailpit:
-    image: axllent/mailpit:v1
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     profiles: ["bundled"]
+    <<: *hardening
+    mem_limit: 256m
+    cpus: 1
     ports:
       - "${NORMLY_MAILPIT_BIND:-127.0.0.1}:8025:8025"
     restart: unless-stopped
@@ -82,7 +117,11 @@ services:
       target: pipeline
     image: ghcr.io/normly/web-app/pipeline:${NORMLY_IMAGE_TAG:-edge}
     entrypoint: ["python", "-m", "normly_core.migrate"]
-    env_file: .env
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 1
+    environment:
+      - NORMLY_DATABASE_URL
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,7 +133,13 @@ services:
       <<: *python-build
       target: api
     image: ghcr.io/normly/web-app/api:${NORMLY_IMAGE_TAG:-edge}
-    env_file: .env
+    <<: *hardening
+    mem_limit: 3g
+    cpus: 2
+    environment:
+      - NORMLY_DATABASE_URL
+      - NORMLY_API_REQUESTS_PER_MINUTE
+      - NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -106,7 +151,30 @@ services:
       <<: *python-build
       target: accounts
     image: ghcr.io/normly/web-app/accounts:${NORMLY_IMAGE_TAG:-edge}
-    env_file: .env
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 1
+    environment:
+      - NORMLY_DATABASE_URL
+      - NORMLY_SMTP_HOST
+      - NORMLY_SMTP_PORT
+      - NORMLY_SMTP_FROM
+      - NORMLY_SMTP_USERNAME
+      - NORMLY_SMTP_PASSWORD
+      - NORMLY_PUBLIC_BASE_URL
+      - NORMLY_CONTACT_EMAIL
+      - NORMLY_IMPRINT_URL
+      - NORMLY_PRIVACY_URL
+      - NORMLY_GOOGLE_CLIENT_ID
+      - NORMLY_GOOGLE_CLIENT_SECRET
+      - NORMLY_GOOGLE_REDIRECT_URI
+      - NORMLY_AUTH_LOGIN_ATTEMPTS_PER_ADDRESS
+      - NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT
+      - NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL
+      - NORMLY_AUTH_REGISTRATIONS_PER_ADDRESS_HOURLY
+      - NORMLY_AUTH_MAIL_REQUESTS_PER_ADDRESS_HOURLY
+      - NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY
+      - NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -118,10 +186,37 @@ services:
       <<: *python-build
       target: chat
     image: ghcr.io/normly/web-app/chat:${NORMLY_IMAGE_TAG:-edge}
-    env_file: .env
+    <<: *hardening
+    mem_limit: 3g
+    cpus: 2
     environment:
-      NORMLY_API_BASE_URL: http://api:8000
-      NORMLY_ACCOUNTS_BASE_URL: http://accounts:8000
+      - NORMLY_API_BASE_URL=http://api:8000
+      - NORMLY_ACCOUNTS_BASE_URL=http://accounts:8000
+      - NORMLY_DATABASE_URL
+      - NORMLY_LLM_PROVIDER
+      - NORMLY_LLM_BASE_URL
+      - NORMLY_LLM_MODEL
+      - NORMLY_LLM_API_KEY
+      - NORMLY_LLM_MAX_OUTPUT_TOKENS
+      - NORMLY_CHAT_MAX_MESSAGE_CHARS
+      - NORMLY_CHAT_QUOTA_ANONYMOUS_DAILY
+      - NORMLY_CHAT_QUOTA_REGISTERED_DAILY
+      - NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY
+      - NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY
+      - NORMLY_LLM_BUDGET_ANONYMOUS_DAILY_TOKENS
+      - NORMLY_LLM_BUDGET_ANONYMOUS_MONTHLY_TOKENS
+      - NORMLY_LLM_BUDGET_REGISTERED_DAILY_TOKENS
+      - NORMLY_LLM_BUDGET_REGISTERED_MONTHLY_TOKENS
+      - NORMLY_LLM_BUDGET_ALERT_RECIPIENTS
+      - NORMLY_SMTP_HOST
+      - NORMLY_SMTP_PORT
+      - NORMLY_SMTP_FROM
+      - NORMLY_SMTP_USERNAME
+      - NORMLY_SMTP_PASSWORD
+      - NORMLY_PUBLIC_BASE_URL
+      - NORMLY_CONTACT_EMAIL
+      - NORMLY_IMPRINT_URL
+      - NORMLY_PRIVACY_URL
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -132,6 +227,9 @@ services:
     build:
       context: frontend
     image: ghcr.io/normly/web-app/frontend:${NORMLY_IMAGE_TAG:-edge}
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 2
     environment:
       NORMLY_INSTANCE_NAME: ${NORMLY_INSTANCE_NAME:-normly}
       NORMLY_BRAND_COLOR_HSL: ${NORMLY_BRAND_COLOR_HSL:-222 89% 55%}
@@ -159,8 +257,11 @@ services:
     restart: unless-stopped
 
   caddy:
-    image: caddy:2
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     profiles: ["edge"]
+    <<: *hardening
+    mem_limit: 256m
+    cpus: 1
     ports:
       - "80:80"
       - "443:443"
@@ -190,7 +291,23 @@ services:
       target: pipeline
     image: ghcr.io/normly/web-app/pipeline:${NORMLY_IMAGE_TAG:-edge}
     profiles: ["tools"]
-    env_file: .env
+    <<: *hardening
+    mem_limit: 6g
+    cpus: 2
+    pids_limit: 1024
+    environment:
+      - NORMLY_DATABASE_URL
+      - NORMLY_SMTP_HOST
+      - NORMLY_SMTP_PORT
+      - NORMLY_SMTP_FROM
+      - NORMLY_SMTP_USERNAME
+      - NORMLY_SMTP_PASSWORD
+      - NORMLY_PUBLIC_BASE_URL
+      - NORMLY_CONTACT_EMAIL
+      - NORMLY_IMPRINT_URL
+      - NORMLY_PRIVACY_URL
+      - NORMLY_KB_BASE_URL
+      - NORMLY_KB_PUBLIC_KEY_FILE
     volumes:
       - ./data:/data
     restart: "no"
@@ -203,7 +320,15 @@ services:
     profiles: ["tools"]
     entrypoint: ["python", "-m", "normly_core.exchange", "import", "--fetch"]
     command: ["latest"]
-    env_file: .env
+    <<: *hardening
+    # The import holds one dump file at a time in memory; raise this if
+    # dumps grow (docs/guide/operations.md#container-limits).
+    mem_limit: 4g
+    cpus: 1
+    environment:
+      - NORMLY_DATABASE_URL
+      - NORMLY_KB_BASE_URL
+      - NORMLY_KB_PUBLIC_KEY_FILE
     depends_on:
       migrate:
         condition: service_completed_successfully
