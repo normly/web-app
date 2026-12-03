@@ -19,8 +19,24 @@ separately versioned dump (see "Importing the knowledge base").
 ```bash
 git clone https://github.com/normly/web-app.git normly && cd normly
 cp .env.example .env
-# edit .env: set NORMLY_BUNDLED_POSTGRES_PASSWORD and the matching password
-# inside NORMLY_DATABASE_URL
+# generate a database password and put it in both places .env asks for:
+# NORMLY_BUNDLED_POSTGRES_PASSWORD and after "normly:" in NORMLY_DATABASE_URL
+openssl rand -hex 32
+docker compose up -d
+```
+
+The stack refuses to start while the database password is empty or an old
+example value such as `change-me`: the one-shot `migrate` service exits with a
+hint, and the other services wait for it (REQ-SEC-013).
+
+An installation created with the old example password keeps that password
+in its database volume; changing `.env` alone does not change it. Set the new
+password in the database first, then in `.env`:
+
+```bash
+docker compose exec postgres psql -U normly -d normly \
+  -c "ALTER USER normly PASSWORD '<the new password>'"
+# then put the same password into .env (both places) and run
 docker compose up -d
 ```
 
@@ -112,6 +128,14 @@ HSTS there.
 
 All variables are documented inline in `.env.example`. Frontend-specific
 branding variables are described in `frontend/README.md`.
+
+Each container receives only the variables its service reads, as listed under
+`environment:` in `compose.yaml`; other entries in `.env` do not reach any
+container (REQ-SEC-013). Every container also runs without Linux
+capabilities, with `no-new-privileges` and with memory, CPU and process
+limits; the values and how to raise them are in the
+[operations guide](operations.md#container-limits). If you switch the bundled
+Ollama to a bigger model, raise its 10 GB memory limit accordingly.
 
 ## Verifying image signatures
 

@@ -226,6 +226,11 @@ Python tests use the shared environment and run from the repository root:
 (cd accounts && ../.venv/bin/pytest)
 ```
 
+A new `NORMLY_*` variable must be added to `.env.example` and, under
+`environment:` in `compose.yaml`, to every service that reads it: containers
+receive no other variables. `scripts/tests/test_supply_chain.py` fails when a
+service reads a variable that `compose.yaml` does not pass (REQ-SEC-013).
+
 Tests that use testcontainers require Docker. The full chat suite also starts
 the API and accounts services and loads the embedding model. CI omits
 `chat/tests/test_structural_end_to_end.py` to avoid downloading that model on
