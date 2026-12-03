@@ -29,6 +29,7 @@ describe("POST /api/auth/verify-email", () => {
     expect(url).toBe("http://accounts.internal/v1/accounts/verify-email");
     expect(JSON.parse(init.body as string)).toEqual({ token: "abc123", password: "pw" });
     expect(response.cookies.get("normly_account_session")?.value).toBe("fresh");
+    expect(await response.json()).toEqual({ account: {} });
   });
 
   it("relays a 401 when the password is required and sets no cookie", async () => {

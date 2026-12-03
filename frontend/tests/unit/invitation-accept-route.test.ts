@@ -25,6 +25,7 @@ describe("POST /api/auth/invitation/accept", () => {
     }));
     expect(response.status).toBe(200);
     expect(response.cookies.get("normly_account_session")?.value).toBe("new-session");
+    expect(await response.json()).toEqual({ account: {} });
     const [url] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).toBe("http://accounts.internal/v1/accounts/invitations/accept");
   });

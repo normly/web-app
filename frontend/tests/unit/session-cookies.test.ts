@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
-import { applySessionCookies, readSessionCookies } from "@/lib/session-cookies";
+import { applySessionCookies, readSessionCookies, sessionResponse } from "@/lib/session-cookies";
 
 describe("session cookies", () => {
   it("reads no cookies from a request that has none", () => {
@@ -38,5 +38,27 @@ describe("session cookies", () => {
     const cookie = response.cookies.get("normly_account_session");
     expect(cookie?.value).toBe("new-account-tok");
     expect(cookie?.httpOnly).toBe(true);
+  });
+});
+
+describe("sessionResponse", () => {
+  it("moves a successful session token into the cookie and out of the body", async () => {
+    const response = sessionResponse(200, { session_token: "tok", account: { id: "1" } });
+    expect(response.status).toBe(200);
+    expect(response.cookies.get("normly_account_session")?.value).toBe("tok");
+    expect(await response.json()).toEqual({ account: { id: "1" } });
+  });
+
+  it("strips a token from an error body and sets no cookie", async () => {
+    const response = sessionResponse(403, { session_token: "tok", detail: "account_blocked" });
+    expect(response.status).toBe(403);
+    expect(response.cookies.get("normly_account_session")).toBeUndefined();
+    expect(await response.json()).toEqual({ detail: "account_blocked" });
+  });
+
+  it("relays a non-object body unchanged", async () => {
+    const response = sessionResponse(502, null);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toBeNull();
   });
 });

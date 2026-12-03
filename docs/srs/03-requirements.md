@@ -1164,6 +1164,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Acceptance test:** A page on another origin that frames the sign-in page shows no sign-in form; an automated walk through all pages reports no CSP violation.
 
+### REQ-SEC-012 — Session tokens only in HttpOnly cookies
+
+**Statement:** The web application's own server keeps the session tokens of accounts and chats away from page scripts. When a backend service answers with a new session, the server sets the token only as an `HttpOnly` cookie and removes it from the body before the answer goes to the browser; this holds for every answer, successful or not. No answer to the browser contains a session token, including lists of chat sessions and chat histories. The backend services may keep returning the token to the web application's server.
+
+**Rationale:** An `HttpOnly` cookie keeps the session out of reach of scripts in the page. A token that is also in the answer's body can be read by any script that sees the answer, for example through an injected script or a malicious browser extension, and taken to another device as a long-lived credential. The browser does not need the token: every request carries the cookie, and the server reads the session from it.
+
+**Acceptance criteria:** The answers to signing in with a password, confirming a sign-in link, confirming an email address and accepting an invitation set the session cookie and contain no `session_token` in the body; a failed answer contains no `session_token` either and sets no cookie; the sign-in with Google answers only with a redirect; chat answers and chat session lists contain no session token.
+
+**Acceptance test:** After signing in with a password in the browser, the developer tools show the sign-in answer's body without a session token, and the session cookie is marked `HttpOnly`.
+
 ## 3.14 Protected display and offline use
 
 This section defines requirements for the display of licensed full texts. The goal is that content is fully usable within the application — also offline — without this producing copies that can be passed on. The protection works as a deterrent and through traceability, not absolutely; this limitation is deliberate and is to be stated openly towards publishers.
