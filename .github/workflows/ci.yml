@@ -14,7 +14,7 @@ jobs:
     container: python:3.12
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # --locked: fail when uv.lock does not match the pyproject.toml files,
       # so an outdated lock file is caught in every PR without its own job.
       - run: pip install "uv==${UV_VERSION}" && uv sync --locked --all-packages --all-extras
@@ -25,7 +25,7 @@ jobs:
     container: python:3.12
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: pip install "uv==${UV_VERSION}" && uv sync --locked --all-packages --all-extras
       - run: cd api && ../.venv/bin/pytest
 
@@ -34,7 +34,7 @@ jobs:
     container: python:3.12
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: pip install "uv==${UV_VERSION}" && uv sync --locked --all-packages --all-extras
       # Exclude tests/test_structural_end_to_end.py: those 4 tests start real
       # api and accounts processes, and api loads the embedding model at
@@ -47,7 +47,7 @@ jobs:
     container: python:3.12
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # libgl1: docling -> opencv. fonts-liberation: the fixtures use non-embedded
       # Helvetica; without a metric-compatible system font pdfium renders the page
       # with a fallback font and the layout model misclassifies the title line as
@@ -61,7 +61,7 @@ jobs:
     container: node:22
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cd frontend && npm ci && npm test
 
   test-docs:
@@ -69,7 +69,7 @@ jobs:
     container: python:3.12
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # pymdown-extensions 12.2 (2026-10) breaks mkdocstrings 1.0.6 ("Highlight.__init__()
       # missing 'md'"), which drops the code reference page. Keep the pin until
       # mkdocstrings is bumped to a release that supports it.
@@ -89,7 +89,7 @@ jobs:
     container: python:3.12
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The harness runs the real bash scripts with fake docker/cosign/rclone/age/pg_* binaries on PATH: no Docker socket, no database needed.
       # The python:3.12 image is Debian bookworm, whose shellcheck is 0.9.0. Newer
       # releases (0.11) no longer report some info-level findings (e.g. SC2015),
