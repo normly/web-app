@@ -13,9 +13,28 @@ vi.mock("next/navigation", () => ({
 
 const originalFetch = global.fetch;
 
+// The link alone verifies nothing: the page waits for a click (REQ-SEC-014).
+function startVerification() {
+  fireEvent.click(screen.getByRole("button", { name: "Adresse bestätigen" }));
+}
+
 describe("VerifyEmailContent", () => {
   afterEach(() => {
     global.fetch = originalFetch;
+  });
+
+  it("sends nothing before the click", async () => {
+    global.fetch = vi.fn();
+    render(
+      <LocaleProvider initialLocale="de">
+        <VerifyEmailContent />
+      </LocaleProvider>,
+    );
+    expect(
+      screen.getByText("Bestätige, dass diese E-Mail-Adresse zu deinem Konto gehört."),
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("shows the verified message when the token is accepted", async () => {
@@ -27,6 +46,7 @@ describe("VerifyEmailContent", () => {
         <VerifyEmailContent />
       </LocaleProvider>,
     );
+    startVerification();
     await waitFor(() =>
       expect(
         screen.getByText("Deine E-Mail-Adresse wurde bestätigt. Du bist jetzt angemeldet."),
@@ -49,6 +69,7 @@ describe("VerifyEmailContent", () => {
         <VerifyEmailContent />
       </LocaleProvider>,
     );
+    startVerification();
     await waitFor(() =>
       expect(
         screen.getByText("Gib zur Bestätigung das Passwort deines Kontos ein."),
@@ -79,6 +100,7 @@ describe("VerifyEmailContent", () => {
         <VerifyEmailContent />
       </LocaleProvider>,
     );
+    startVerification();
     await waitFor(() =>
       expect(screen.getByText("Dieser Link ist ungültig oder abgelaufen.")).toBeInTheDocument(),
     );
@@ -101,6 +123,7 @@ describe("VerifyEmailContent", () => {
         <VerifyEmailContent />
       </LocaleProvider>,
     );
+    startVerification();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Bestätigungslink erneut senden" })).toBeInTheDocument(),
     );

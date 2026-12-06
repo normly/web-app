@@ -75,8 +75,9 @@ def test_confirming_the_link_actually_changes_the_email(client, email_sender):
     )
     token = re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
 
-    confirm_response = client.get(
-        f"/v1/accounts/email/confirm?token={token}&email=confirmed@example.de",
+    confirm_response = client.post(
+        "/v1/accounts/email/confirm",
+        json={"token": token, "email": "confirmed@example.de"},
         headers=headers,
     )
 
@@ -117,16 +118,17 @@ def test_confirming_returns_409_when_the_address_is_claimed_after_the_pre_check(
         PostgresAccountRepository, "get_account_by_email", lambda self, email: None
     )
 
-    response = client.get(
-        f"/v1/accounts/email/confirm?token={token}&email=racy@example.de"
+    response = client.post(
+        "/v1/accounts/email/confirm", json={"token": token, "email": "racy@example.de"}
     )
 
     assert response.status_code == 409
 
 
 def test_confirming_an_invalid_token_returns_400(client):
-    response = client.get(
-        "/v1/accounts/email/confirm?token=does-not-exist&email=whatever@example.de"
+    response = client.post(
+        "/v1/accounts/email/confirm",
+        json={"token": "does-not-exist", "email": "whatever@example.de"},
     )
     assert response.status_code == 400
 
@@ -167,17 +169,41 @@ def test_a_tampered_address_in_the_link_is_refused(client, email_sender):
     headers = _register_and_authorize(client)
     token = _request_change(client, email_sender, headers, "owned@example.de")
 
-    response = client.get(f"/v1/accounts/email/confirm?token={token}&email=victim@example.de")
+    response = client.post(
+        "/v1/accounts/email/confirm", json={"token": token, "email": "victim@example.de"}
+    )
 
     assert (response.status_code, response.json()["detail"]) == (400, "invalid or expired token")
     assert client.get("/v1/accounts/session", headers=headers).json()["email"] == "owner@example.de"
+
+
+def test_a_get_request_does_not_confirm_a_change(client, email_sender):
+    """
+    Confirming is a POST (REQ-SEC-014): a GET, such as a link checker
+    fetching a URL, changes nothing and leaves the token usable.
+    """
+    headers = _register_and_authorize(client)
+    token = _request_change(client, email_sender, headers, "get-only@example.de")
+
+    response = client.get(
+        "/v1/accounts/email/confirm", params={"token": token, "email": "get-only@example.de"}
+    )
+
+    assert response.status_code == 405
+    assert client.get("/v1/accounts/session", headers=headers).json()["email"] == "owner@example.de"
+    confirmed = client.post(
+        "/v1/accounts/email/confirm", json={"token": token, "email": "get-only@example.de"}
+    )
+    assert confirmed.status_code == 200
 
 
 def test_confirming_without_the_address_in_the_link_uses_the_tokens(client, email_sender):
     headers = _register_and_authorize(client)
     token = _request_change(client, email_sender, headers, "from-token@example.de")
 
-    response = client.get(f"/v1/accounts/email/confirm?token={token}", headers=headers)
+    response = client.post(
+        "/v1/accounts/email/confirm", json={"token": token}, headers=headers
+    )
 
     assert response.status_code == 200
     assert client.get("/v1/accounts/session", headers=headers).json()["email"] == "from-token@example.de"
@@ -201,8 +227,9 @@ def test_a_token_without_a_stored_address_is_refused(client, db_session):
     ))
     db_session.flush()
 
-    response = client.get(
-        "/v1/accounts/email/confirm?token=legacy-change-token&email=legacy@example.de"
+    response = client.post(
+        "/v1/accounts/email/confirm",
+        json={"token": "legacy-change-token", "email": "legacy@example.de"},
     )
 
     assert (response.status_code, response.json()["detail"]) == (400, "invalid or expired token")

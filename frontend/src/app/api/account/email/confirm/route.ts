@@ -3,6 +3,7 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
 import { readSessionCookies } from "@/lib/session-cookies";
 
@@ -11,17 +12,22 @@ import { readSessionCookies } from "@/lib/session-cookies";
 // The backend re-validates the token and the address on its own. A session
 // cookie, if present, is passed on: confirming ends every other sign-in of
 // the account, and only a session of that very account stays (REQ-SEC-005).
-export async function GET(request: NextRequest): Promise<NextResponse> {
-  const token = request.nextUrl.searchParams.get("token") ?? "";
-  const email = request.nextUrl.searchParams.get("email") ?? "";
+// A POST, sent only on the user's click: link checkers in mail gateways fetch
+// URLs on their own and must not change the address (REQ-SEC-014).
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const { token, email } = parsed.body;
   const { accountSessionToken } = readSessionCookies(request);
 
-  const backendUrl = new URL(`${getBackendUrls().accounts}/v1/accounts/email/confirm`);
-  backendUrl.searchParams.set("token", token);
-  backendUrl.searchParams.set("email", email);
-
-  const backendResponse = await fetch(backendUrl.toString(), {
-    headers: accountSessionToken ? { Authorization: `Bearer ${accountSessionToken}` } : {},
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (accountSessionToken) {
+    headers.Authorization = `Bearer ${accountSessionToken}`;
+  }
+  const backendResponse = await fetch(`${getBackendUrls().accounts}/v1/accounts/email/confirm`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ token, email }),
   });
   const body = await backendResponse.json();
   return NextResponse.json(body, { status: backendResponse.status });

@@ -42,7 +42,7 @@ Split into chapters so that readers can read selectively instead of the whole do
 
 ## Requirement index
 
-86 requirements in 17 groups. All in [03-requirements.md](03-requirements.md).
+87 requirements in 17 groups. All in [03-requirements.md](03-requirements.md).
 
 ### REQ-UI — User interface
 
@@ -188,6 +188,7 @@ Split into chapters so that readers can read selectively instead of the whole do
 | [`REQ-SEC-011`](03-requirements.md#req-sec-011-http-security-headers) | HTTP security headers | 3.13 |
 | [`REQ-SEC-012`](03-requirements.md#req-sec-012-session-tokens-only-in-httponly-cookies) | Session tokens only in HttpOnly cookies | 3.13 |
 | [`REQ-SEC-013`](03-requirements.md#req-sec-013-pinned-build-inputs-and-isolated-containers) | Pinned build inputs and isolated containers | 3.13 |
+| [`REQ-SEC-014`](03-requirements.md#req-sec-014-one-time-links-act-only-on-request-malformed-requests-are-refused) | One-time links act only on request; malformed requests are refused | 3.13 |
 
 ### REQ-DRM — Protected display and offline use
 

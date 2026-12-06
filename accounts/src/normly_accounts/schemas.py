@@ -152,6 +152,13 @@ class EmailChangeRequest(BaseModel):
     locale: Locale = "de"
 
 
+class EmailConfirmRequest(BaseModel):
+    token: OpaqueToken
+    # The address the link names, if any; it must match the one stored with
+    # the token. Compared only, never stored.
+    email: str | None = Field(default=None, max_length=320)
+
+
 class EmailRevertRequest(BaseModel):
     token: OpaqueToken
 

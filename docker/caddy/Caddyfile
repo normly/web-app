@@ -21,5 +21,10 @@
 		?Referrer-Policy "strict-origin-when-cross-origin"
 		?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), interest-cohort=()"
 	}
+	# Next.js cannot represent these methods and fails with 500 before any of
+	# the application's code runs; they are answered here (REQ-SEC-014).
+	@unsupported_method method TRACE TRACK CONNECT
+	header @unsupported_method Allow "GET, HEAD, POST, PUT, PATCH, DELETE"
+	respond @unsupported_method 405
 	reverse_proxy frontend:3000
 }

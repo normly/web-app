@@ -344,8 +344,8 @@ def _change_email(client, email_sender, token, new, confirm_headers=None):
     )
     assert response.status_code == 200
     change_token = _link_token(email_sender, new, "confirm-email-change")
-    return client.get(
-        "/v1/accounts/email/confirm", params={"token": change_token, "email": new},
+    return client.post(
+        "/v1/accounts/email/confirm", json={"token": change_token, "email": new},
         headers=confirm_headers or {},
     )
 
@@ -392,8 +392,8 @@ def test_a_new_email_change_request_replaces_the_open_one(client, db_session, em
         )
     first = _link_token(email_sender, "twice-1@example.de", "confirm-email-change")
 
-    response = client.get(
-        "/v1/accounts/email/confirm", params={"token": first, "email": "twice-1@example.de"}
+    response = client.post(
+        "/v1/accounts/email/confirm", json={"token": first, "email": "twice-1@example.de"}
     )
 
     assert response.status_code == 400

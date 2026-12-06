@@ -3,13 +3,16 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
 import { sessionResponse } from "@/lib/session-cookies";
 
 // Verification signs in: the backend checks the account's password along
 // with the link and answers with a fresh session (REQ-SEC-005).
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const payload = await request.json();
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
   const backendResponse = await fetch(`${getBackendUrls().accounts}/v1/accounts/verify-email`, {
     method: "POST",
     headers: { "content-type": "application/json" },

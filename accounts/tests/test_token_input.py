@@ -28,7 +28,7 @@ def test_a_malformed_token_in_a_body_is_refused_with_400(client, path, body, tok
 
 @pytest.mark.parametrize("token", _BAD_TOKENS)
 def test_a_malformed_email_change_token_is_refused_with_400(client, token):
-    assert client.get("/v1/accounts/email/confirm", params={"token": token}).status_code == 400
+    assert client.post("/v1/accounts/email/confirm", json={"token": token}).status_code == 400
 
 
 def test_an_admin_search_with_a_control_character_is_refused(client, db_session):

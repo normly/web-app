@@ -56,9 +56,9 @@ def test_full_account_profile_lifecycle(client, email_sender):
     # outgoing email, the same way test_email_change.py already does for the
     # equivalent single-endpoint case.
     token = re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
-    confirm = client.get(
+    confirm = client.post(
         "/v1/accounts/email/confirm",
-        params={"token": token, "email": "lifecycle-new@example.de"}, headers=headers,
+        json={"token": token, "email": "lifecycle-new@example.de"}, headers=headers,
     )
     assert confirm.status_code == 200
 

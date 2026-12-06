@@ -44,8 +44,10 @@ describe("ConfirmEmailChangeContent", () => {
         ),
       ).toBeInTheDocument(),
     );
-    const [calledUrl] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(calledUrl).toBe("/api/account/email/confirm?token=valid-token&email=new%40example.de");
+    const [calledUrl, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(calledUrl).toBe("/api/account/email/confirm");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ token: "valid-token", email: "new@example.de" });
   });
 
   it("shows an error message on an invalid token", async () => {
