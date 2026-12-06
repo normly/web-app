@@ -3,6 +3,7 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
 import { readSessionCookies } from "@/lib/session-cookies";
 import { mapAccountSummary } from "@/lib/account-response";
@@ -13,7 +14,9 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ detail: "not authenticated" }, { status: 401 });
   }
 
-  const payload = await request.json();
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
   const backendResponse = await fetch(`${getBackendUrls().accounts}/v1/accounts/profile`, {
     method: "PATCH",
     headers: {
