@@ -1184,6 +1184,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Acceptance test:** `scripts/tests/test_supply_chain.py` checks the workflows, `compose.yaml` and `.env.example`; `core/tests/test_migrate.py` checks the refusal. Starting the stack with an unchanged copy of `.env.example` stops at `migrate` with a hint to generate a password.
 
+### REQ-SEC-014 — One-time links act only on request; malformed requests are refused
+
+**Statement:** A page reached through a link from an email (email-change confirmation, magic-link sign-in, address verification, restore of a previous address) changes nothing and uses up no link by being opened, also when its scripts run; the action follows only from the person's click and is sent as `POST`. The server routes behind these pages accept no `GET` for the action. A server route that expects a JSON object answers a body that is not valid JSON, or is JSON but no object, with 400 and forwards nothing to a backend. The edge proxy answers the methods `TRACE`, `TRACK` and `CONNECT` with 405 and an `Allow` header.
+
+**Rationale:** Link checkers in mail gateways open the links in a mail on their own, some with scripts; a link that acts when opened would be used up, or would sign the checker in, before the person sees it. A malformed body is the client's mistake; answering it with 500 hides real faults in the error statistics and reveals that the handler failed. The web framework cannot represent `TRACE`, `TRACK` and `CONNECT` and fails before the application's code runs, so only the proxy in front can answer them.
+
+**Acceptance criteria:** Opening the email-change, magic-link and verification pages with a valid token sends no request that uses the token; the click does; the accounts service answers `GET` on the email-change confirmation with 405; each JSON route of the web application answers the bodies `{bad`, an empty body, `null`, `[]`, a string and a number with 400 `invalid_json` and calls no backend; through the edge proxy, `TRACE`, `TRACK` and `CONNECT` answer 405 while `GET` and `POST` are passed on.
+
+**Acceptance test:** `frontend/tests/unit/bff-json-body.test.ts` checks the JSON routes and that no route handler reads JSON on its own; the page tests for the magic link, the verification and the email change check that nothing is sent before the click; `accounts/tests/test_email_change.py` checks that a `GET` confirms nothing; `scripts/tests/test_caddyfile.py` checks the proxy configuration. Without the edge proxy (the frontend served directly), `TRACE` still answers 500.
+
 ## 3.14 Protected display and offline use
 
 This section defines requirements for the display of licensed full texts. The goal is that content is fully usable within the application — also offline — without this producing copies that can be passed on. The protection works as a deterrent and through traceability, not absolutely; this limitation is deliberate and is to be stated openly towards publishers.
