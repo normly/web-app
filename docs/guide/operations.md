@@ -363,6 +363,18 @@ referrer and permissions policies) come from the frontend itself, so an
 instance behind another reverse proxy has them too; that proxy then has to
 add HSTS itself.
 
+## Unsupported HTTP methods
+
+Next.js cannot represent `TRACE`, `TRACK` and `CONNECT` and answers them
+with 500 before any of the application's code runs. The edge Caddy answers
+them with 405 and an `Allow` header instead (REQ-SEC-014). Behind another
+reverse proxy, that proxy has to do the same; a frontend served directly
+still answers 500. To check a deployment:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X TRACE https://app.example.org/   # 405
+```
+
 ## Container limits
 
 Every container in `compose.yaml` runs without Linux capabilities (postgres
