@@ -68,7 +68,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:0.35.1@sha256:292ee7945dfc3d5840a181f3ab86fedb1e66703e02c8af98b50f4da56b7e278c
+    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
     profiles: ["bundled"]
     <<: *hardening
     mem_limit: 10g
@@ -86,7 +86,7 @@ services:
     restart: unless-stopped
 
   ollama-pull:
-    image: ollama/ollama:0.35.1@sha256:292ee7945dfc3d5840a181f3ab86fedb1e66703e02c8af98b50f4da56b7e278c  # same as `ollama`
+    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4  # same as `ollama`
     profiles: ["bundled"]
     <<: *hardening
     mem_limit: 256m
