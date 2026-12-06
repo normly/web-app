@@ -115,7 +115,9 @@ Compose and the scripts read `.env` in slightly different dialects:
 
 Create `/opt/normly/.env` from `.env.example` (production-style settings, see
 [Self-Hosting](self-hosting.md#production-style-setup)) and add the backup
-variables below.
+variables below. Containers receive only the variables `compose.yaml` lists
+for them ([Container limits](#container-limits)); the backup variables are
+read by the scripts on the host.
 
 ## Deploying a release
 
@@ -360,6 +362,51 @@ The other security headers (Content-Security-Policy, `nosniff`, frame,
 referrer and permissions policies) come from the frontend itself, so an
 instance behind another reverse proxy has them too; that proxy then has to
 add HSTS itself.
+
+## Container limits
+
+Every container in `compose.yaml` runs without Linux capabilities (postgres
+gets back the five it needs to switch to its own user), with
+`no-new-privileges`, and with a memory, CPU and process limit (REQ-SEC-013).
+Each one receives only the `.env` variables its service reads; a variable
+added to `/opt/normly/.env` reaches no container unless `compose.yaml` lists
+it for that service.
+
+Limits and the peak usage measured on 2026-12-03 (bundled stack, one ingested
+document, searches, a chat answer from Ollama, a registration mail):
+
+| Service | Memory limit | Measured peak | CPUs |
+|---|---|---|---|
+| api | 3 GB | 0.74 GB | 2 |
+| chat | 3 GB | 0.73 GB | 2 |
+| accounts | 1 GB | 0.11 GB | 1 |
+| frontend | 1 GB | 0.11 GB | 2 |
+| migrate | 1 GB | – | 1 |
+| caddy | 256 MB | – | 1 |
+| pipeline | 6 GB | 1.5 GB (small document) | 2 |
+| kb-import | 4 GB | not measured (no real dump yet) | 1 |
+| postgres (bundled) | 2 GB | 0.04 GB | 2 |
+| ollama (bundled) | 10 GB | 7.4 GB with `gemma4:e4b` | weight 512, no cap |
+| mailpit (bundled) | 256 MB | 0.01 GB | 1 |
+
+Every container may run 512 processes and threads (pipeline 1024).
+
+A container that exceeds its memory limit is killed and restarted
+(`restart: unless-stopped`); api and chat are then unavailable for about a
+minute while the embedding model loads. Check for it with:
+
+```bash
+docker inspect -f '{{.Name}} OOMKilled={{.State.OOMKilled}} restarts={{.RestartCount}}' $(docker ps -aq)
+```
+
+A CPU limit only slows a container down. Ollama has a lower CPU weight
+instead of a hard cap: with a cap of four cores, a chat answer on CPU ran past
+chat's two-minute timeout.
+
+To raise a limit, change `compose.yaml` in a pull request; the VM takes it
+with the next release, because `normly-deploy` uses the `compose.yaml`
+shipped in the pipeline image. The import holds one dump file at a time in
+memory, so kb-import is the limit to watch as the knowledge base grows.
 
 ## LLM cost caps
 

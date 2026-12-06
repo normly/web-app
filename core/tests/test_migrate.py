@@ -71,3 +71,31 @@ def test_alembic_config_preserves_percent_encoded_url():
 
     url = "postgresql+psycopg://u:p%2Fx@h:5432/db"
     assert _alembic_config(url, CORE_DIR).get_main_option("sqlalchemy.url") == url
+
+
+def test_migrate_module_refuses_placeholder_database_password(tmp_path):
+    # Runs before alembic.ini is looked up: an unusable core dir proves the
+    # check comes first, and no database is contacted.
+    for url in (
+        "postgresql+psycopg://normly:change-me@postgres:5432/normly",
+        "postgresql+psycopg://normly:change%2Dme@postgres:5432/normly",
+        "postgresql+psycopg://normly:@postgres:5432/normly",
+    ):
+        result = subprocess.run(
+            [sys.executable, "-m", "normly_core.migrate"],
+            env={**os.environ, "NORMLY_DATABASE_URL": url, "NORMLY_CORE_DIR": str(tmp_path)},
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 1, url
+        assert "openssl rand -hex 32" in result.stderr, url
+        assert "change-me" not in result.stderr  # never echo a password back
+
+
+def test_placeholder_password_check_allows_real_and_passwordless_urls():
+    from normly_core.migrate import has_placeholder_password
+
+    assert not has_placeholder_password("postgresql+psycopg://normly:3f9a1c@db:5432/normly")
+    # No password at all (peer, certificate or ~/.pgpass authentication).
+    assert not has_placeholder_password("postgresql+psycopg://normly@db:5432/normly")
+    assert not has_placeholder_password("postgresql+psycopg:///normly")
+    assert has_placeholder_password("postgresql+psycopg://normly:CHANGE-ME@db/normly")

@@ -1174,6 +1174,16 @@ This section supplements the general security requirements from section 3.3.2 wi
 
 **Acceptance test:** After signing in with a password in the browser, the developer tools show the sign-in answer's body without a session token, and the session cookie is marked `HttpOnly`.
 
+### REQ-SEC-013 — Pinned build inputs and isolated containers
+
+**Statement:** Every third-party action in the CI workflows is referenced by a full commit SHA, with its release named in a comment, and every third-party container image in the Compose file by an exact tag and a digest; an automated update service proposes new versions as pull requests. Each container receives only the configuration variables its service reads, so a secret reaches only the services that use it. Every container runs without Linux capabilities other than those its image needs to start, cannot gain privileges, and has memory, CPU and process limits. The example configuration contains no usable password, and the stack does not start while the database password is empty or an example value.
+
+**Rationale:** A tag can be moved to other code at any time, by the publisher or by an attacker who took over the publisher's account; the release workflow can push and sign images, so code that runs there unnoticed would end up in signed production images. When every container sees every secret, a flaw in one service exposes the credentials of all others. Limits keep a single misbehaving container from exhausting the host. Example passwords are copied unchanged in practice.
+
+**Acceptance criteria:** No `uses:` in `.github/workflows/` names a tag or branch; no third-party `image:` in `compose.yaml` lacks a digest; no service uses `env_file`; the LLM API key reaches only chat, the Google client secret only accounts, the SMTP password only accounts, chat and pipeline; every service sets `no-new-privileges`, drops all capabilities and has memory and process limits; `.env.example` contains no example password; with an empty or example database password the `migrate` service exits with an error and the other services do not start.
+
+**Acceptance test:** `scripts/tests/test_supply_chain.py` checks the workflows, `compose.yaml` and `.env.example`; `core/tests/test_migrate.py` checks the refusal. Starting the stack with an unchanged copy of `.env.example` stops at `migrate` with a hint to generate a password.
+
 ## 3.14 Protected display and offline use
 
 This section defines requirements for the display of licensed full texts. The goal is that content is fully usable within the application — also offline — without this producing copies that can be passed on. The protection works as a deterrent and through traceability, not absolutely; this limitation is deliberate and is to be stated openly towards publishers.
