@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/account/email/route";
-import { GET } from "@/app/api/account/email/confirm/route";
+import { POST as CONFIRM } from "@/app/api/account/email/confirm/route";
 import { POST as REVERT } from "@/app/api/account/email/revert/route";
 
 const originalFetch = global.fetch;
@@ -44,28 +44,34 @@ describe("POST /api/account/email", () => {
   });
 });
 
-describe("GET /api/account/email/confirm", () => {
+function confirmRequest(body: unknown, cookie?: string): NextRequest {
+  return new NextRequest("http://localhost/api/account/email/confirm", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+  });
+}
+
+describe("POST /api/account/email/confirm", () => {
   afterEach(() => {
     global.fetch = originalFetch;
     vi.unstubAllEnvs();
   });
 
-  it("forwards the token and email query params without requiring a session", async () => {
+  it("forwards the token and email as a POST body without requiring a session", async () => {
     vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
     global.fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ status: "email_changed" }), { status: 200 }),
     );
 
-    const request = new NextRequest(
-      "http://localhost/api/account/email/confirm?token=tok-1&email=new@example.de",
-    );
-    const response = await GET(request);
+    const response = await CONFIRM(confirmRequest({ token: "tok-1", email: "new@example.de" }));
 
     expect(response.status).toBe(200);
-    const [calledUrl] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(calledUrl).toBe(
-      "http://accounts.internal/v1/accounts/email/confirm?token=tok-1&email=new%40example.de",
-    );
+    const [calledUrl, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(calledUrl).toBe("http://accounts.internal/v1/accounts/email/confirm");
+    expect(init.method).toBe("POST");
+    expect(init.headers.Authorization).toBeUndefined();
+    expect(JSON.parse(init.body)).toEqual({ token: "tok-1", email: "new@example.de" });
   });
 
   it("passes an account session on, so that it survives the change", async () => {
@@ -74,11 +80,9 @@ describe("GET /api/account/email/confirm", () => {
       new Response(JSON.stringify({ status: "email_changed" }), { status: 200 }),
     );
 
-    const request = new NextRequest(
-      "http://localhost/api/account/email/confirm?token=tok-1&email=new@example.de",
-      { headers: { cookie: "normly_account_session=acct-tok" } },
+    await CONFIRM(
+      confirmRequest({ token: "tok-1", email: "new@example.de" }, "normly_account_session=acct-tok"),
     );
-    await GET(request);
 
     const [, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(init.headers.Authorization).toBe("Bearer acct-tok");
@@ -90,10 +94,7 @@ describe("GET /api/account/email/confirm", () => {
       new Response(JSON.stringify({ detail: "invalid or expired token" }), { status: 400 }),
     );
 
-    const request = new NextRequest(
-      "http://localhost/api/account/email/confirm?token=bad&email=new@example.de",
-    );
-    const response = await GET(request);
+    const response = await CONFIRM(confirmRequest({ token: "bad", email: "new@example.de" }));
 
     expect(response.status).toBe(400);
   });

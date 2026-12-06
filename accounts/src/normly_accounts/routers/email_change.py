@@ -27,10 +27,9 @@ from normly_accounts.credentials import (
 from normly_accounts.dependencies import (
     CurrentAuth, get_current_auth, get_email_sender, get_session,
 )
-from normly_core.input_validation import OpaqueToken
 from normly_core.notifications.email import EmailSender
 from normly_core.notifications.mail import format_duration, render_email
-from normly_accounts.schemas import EmailChangeRequest, EmailRevertRequest
+from normly_accounts.schemas import EmailChangeRequest, EmailConfirmRequest, EmailRevertRequest
 from normly_accounts.security import generate_token, verify_password
 
 logger = logging.getLogger(__name__)
@@ -106,12 +105,15 @@ def request_email_change(
     return {"status": "confirmation_sent"}
 
 
-@email_change_router.get("/confirm")
+@email_change_router.post("/confirm")
 def confirm_email_change(
-    token: OpaqueToken, email: str | None = None,
+    payload: EmailConfirmRequest,
     authorization: str | None = Header(default=None),
     session: Session = Depends(get_session), email_sender: EmailSender = Depends(get_email_sender),
 ) -> dict:
+    # A POST, never a GET: link checkers in mail gateways fetch URLs on their
+    # own, and the change must wait for the user's click (REQ-SEC-014).
+    token, email = payload.token, payload.email
     tokens = PostgresAccountTokenRepository(session)
     pending = tokens.find_unconsumed_token(token, AccountTokenPurpose.EMAIL_CHANGE)
     if pending is None or pending.account_id is None:

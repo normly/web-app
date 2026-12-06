@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
 
-type Status = "verifying" | "password" | "verified" | "blocked" | "invalid";
+type Status = "ready" | "verifying" | "password" | "verified" | "blocked" | "invalid";
 
 async function postVerification(token: string, password?: string): Promise<Status | "wrong"> {
   const response = await fetch("/api/auth/verify-email", {
@@ -33,31 +33,25 @@ function VerifyEmailStatus() {
   const { t } = useTranslation();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
-  const [status, setStatus] = React.useState<Status>(token ? "verifying" : "invalid");
+  const [status, setStatus] = React.useState<Status>(token ? "ready" : "invalid");
   const [password, setPassword] = React.useState("");
   const [passwordWrong, setPasswordWrong] = React.useState(false);
   const [isVerifying, setIsVerifying] = React.useState(false);
   const [resendEmail, setResendEmail] = React.useState("");
   const [resendSent, setResendSent] = React.useState(false);
   const [isResending, setIsResending] = React.useState(false);
-  const hasRunRef = React.useRef(false);
 
-  React.useEffect(() => {
-    if (!token) return;
-    if (hasRunRef.current) return;
-    hasRunRef.current = true;
-    let cancelled = false;
-    postVerification(token)
-      .then((result) => {
-        if (!cancelled) setStatus(result === "wrong" ? "password" : result);
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("invalid");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
+  // Only on an explicit click: link checkers in mail gateways open links and
+  // may run scripts, and the link verifies once (REQ-SEC-014).
+  const startVerification = async () => {
+    setStatus("verifying");
+    try {
+      const result = await postVerification(token);
+      setStatus(result === "wrong" ? "password" : result);
+    } catch {
+      setStatus("invalid");
+    }
+  };
 
   const submitPassword = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -88,6 +82,14 @@ function VerifyEmailStatus() {
     }
   };
 
+  if (status === "ready") {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm">{t("auth.verifyConfirmPrompt")}</p>
+        <Button onClick={startVerification}>{t("auth.verifyButton")}</Button>
+      </div>
+    );
+  }
   if (status === "verifying") {
     return <p className="text-sm text-muted-foreground">{t("auth.verifyingMessage")}</p>;
   }

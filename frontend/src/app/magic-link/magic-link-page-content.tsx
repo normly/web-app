@@ -10,39 +10,36 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
 import { BlockedNotice } from "@/components/auth/blocked-notice";
 import { MagicLinkForm } from "@/components/auth/magic-link-form";
+import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
 
 function MagicLinkConfirm({ token, contact }: { token: string; contact: string | null }) {
   const router = useRouter();
   const { t } = useTranslation();
-  const [status, setStatus] = React.useState<"confirming" | "error" | "blocked">("confirming");
-  const hasRunRef = React.useRef(false);
+  const [status, setStatus] = React.useState<"ready" | "confirming" | "error" | "blocked">(
+    "ready",
+  );
 
-  React.useEffect(() => {
-    if (hasRunRef.current) return;
-    hasRunRef.current = true;
-    let cancelled = false;
-    fetch("/api/auth/magic-link/confirm", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token }),
-    })
-      .then(async (response) => {
-        if (cancelled) return;
-        if (response.ok) {
-          router.push("/");
-          return;
-        }
-        const body = await response.json().catch(() => ({}));
-        if (!cancelled) setStatus(body.detail === "account_blocked" ? "blocked" : "error");
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+  // Only on an explicit click: link checkers in mail gateways open links and
+  // may run scripts, and the link works once (REQ-SEC-014).
+  const confirm = async () => {
+    setStatus("confirming");
+    try {
+      const response = await fetch("/api/auth/magic-link/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, router]);
+      if (response.ok) {
+        router.push("/");
+        return;
+      }
+      const body = await response.json().catch(() => ({}));
+      setStatus(body.detail === "account_blocked" ? "blocked" : "error");
+    } catch {
+      setStatus("error");
+    }
+  };
 
   if (status === "blocked") {
     return <BlockedNotice contact={contact} />;
@@ -50,7 +47,15 @@ function MagicLinkConfirm({ token, contact }: { token: string; contact: string |
   if (status === "error") {
     return <p className="text-sm text-destructive">{t("auth.magicLinkInvalidMessage")}</p>;
   }
-  return <p className="text-sm text-muted-foreground">{t("auth.magicLinkConfirmingMessage")}</p>;
+  if (status === "confirming") {
+    return <p className="text-sm text-muted-foreground">{t("auth.magicLinkConfirmingMessage")}</p>;
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm">{t("auth.magicLinkConfirmPrompt")}</p>
+      <Button onClick={confirm}>{t("auth.magicLinkConfirmButton")}</Button>
+    </div>
+  );
 }
 
 function MagicLinkPageBody({ contact }: { contact: string | null }) {

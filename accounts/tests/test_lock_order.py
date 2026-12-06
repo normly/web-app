@@ -70,7 +70,7 @@ def test_email_change_confirm_locks_the_account_before_the_token(client, db_sess
     )
     lock_log.clear()
 
-    response = client.get("/v1/accounts/email/confirm", params={"token": "change-tok"})
+    response = client.post("/v1/accounts/email/confirm", json={"token": "change-tok"})
 
     assert response.status_code == 200
     first = _first_positions(lock_log)

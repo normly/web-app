@@ -25,9 +25,11 @@ function ConfirmEmailChangeInner() {
   const confirm = async () => {
     setIsSubmitting(true);
     try {
-      const response = await fetch(
-        `/api/account/email/confirm?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`,
-      );
+      const response = await fetch("/api/account/email/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, email }),
+      });
       setStatus(response.ok ? "success" : "error");
     } catch {
       setStatus("error");

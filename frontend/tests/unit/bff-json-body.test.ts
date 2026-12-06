@@ -14,6 +14,7 @@ type Handler = (request: NextRequest) => Promise<NextResponse>;
 const ROUTES: Array<[string, string, () => Promise<Record<string, unknown>>]> = [
   ["/api/account/delete", "POST", () => import("@/app/api/account/delete/route")],
   ["/api/account/email", "POST", () => import("@/app/api/account/email/route")],
+  ["/api/account/email/confirm", "POST", () => import("@/app/api/account/email/confirm/route")],
   ["/api/account/email/revert", "POST", () => import("@/app/api/account/email/revert/route")],
   ["/api/account/locale", "PUT", () => import("@/app/api/account/locale/route")],
   ["/api/account/password", "POST", () => import("@/app/api/account/password/route")],
