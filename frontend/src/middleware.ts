@@ -79,6 +79,7 @@ export function middleware(request: NextRequest): NextResponse {
 export const config = {
   // Skip static assets and the service worker/manifest -- this cookie only
   // needs to exist before an actual page or API request, not before every
-  // asset fetch.
-  matcher: ["/((?!_next/static|_next/image|favicon|manifest|service-worker).*)"],
+  // asset fetch. brand/ also serves the logo in emails: opening a mail must
+  // not set a cookie.
+  matcher: ["/((?!_next/static|_next/image|brand/|favicon|manifest|service-worker).*)"],
 };
