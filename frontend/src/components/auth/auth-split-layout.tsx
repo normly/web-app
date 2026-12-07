@@ -31,11 +31,16 @@ export function AuthSplitLayout({
             {children}
           </div>
         </div>
-        <div className="relative hidden bg-muted lg:block">
+        <div className="hidden items-center justify-center bg-muted lg:flex">
           <img
-            src="/auth-split-photo.jpg"
+            src="/brand/normly-icon-hell-1024.png"
             alt=""
-            className="absolute inset-0 size-full object-cover"
+            className="w-1/3 max-w-64 dark:hidden"
+          />
+          <img
+            src="/brand/normly-icon-dunkel-1024.png"
+            alt=""
+            className="hidden w-1/3 max-w-64 dark:block"
           />
         </div>
       </div>

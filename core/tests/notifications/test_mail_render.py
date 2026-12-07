@@ -83,6 +83,16 @@ def test_without_action_url_there_is_no_button_and_no_link():
     assert "<a " not in mail.html
 
 
+def test_header_shows_the_hosted_logo_only_with_a_base_url():
+    linked = render_email("deletion_warning", "de", base_url="https://app.example.org", date="21.10.2026")
+    assert 'src="https://app.example.org/brand/normly-logo-hell-600.png"' in linked.html
+    assert 'alt="normly"' in linked.html
+
+    plain = render_email("deletion_warning", "de", base_url=None, date="21.10.2026")
+    assert "<img" not in plain.html
+    assert ">normly</span>" in plain.html
+
+
 def test_footer_links_appear_only_when_configured(monkeypatch):
     plain = render_email("deletion_warning", "de", base_url=None, date="21.10.2026")
     assert "Impressum" not in plain.html and "Datenschutz" not in plain.html
