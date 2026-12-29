@@ -85,6 +85,7 @@ Edit `NORMLY_LLM_MODEL` in `.env`, then run `docker compose up -d`;
 | `bundled` | PostgreSQL (pgvector), Ollama, Mailpit   | you have no managed database or LLM        |
 | `edge`    | Caddy with automatic Let's Encrypt TLS   | the host is public and has a DNS name      |
 | `tools`   | nothing by itself                        | `docker compose run --rm pipeline …`       |
+| `retrieval` | Document API from `document-index-builder` | you follow [the switch-over steps](operations.md#document-api-from-document-index-builder) |
 
 Both at once: `COMPOSE_PROFILES=bundled,edge`.
 

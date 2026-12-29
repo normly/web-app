@@ -156,5 +156,6 @@ def harness(tmp_path):
             return calls.read_text().splitlines()
 
         dir = tmp_path / "normly"
+        bin = bin_dir
 
     return Harness()
