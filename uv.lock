@@ -1440,7 +1440,7 @@ wheels = [
 
 [[package]]
 name = "normly-accounts"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "accounts" }
 dependencies = [
     { name = "bcrypt" },
@@ -1476,7 +1476,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "normly-api"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "api" }
 dependencies = [
     { name = "fastapi" },
@@ -1504,7 +1504,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "normly-chat"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "chat" }
 dependencies = [
     { name = "fastapi" },
@@ -1532,7 +1532,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "normly-core"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "core" }
 dependencies = [
     { name = "alembic" },
