@@ -1694,6 +1694,46 @@ of ADR-027 gains `publisher`, `account_invitation` and `admin_audit_log`.
 
 ---
 
+## ADR-031 — Document API from document-index-builder, stage 1
+
+**Status:** proposed (2026-12-29)
+
+**Context:** Ingestion, the knowledge base and the document API were extracted
+into `normly/document-index-builder`. This repository still runs its own copy
+of the API on the application database. Twelve foreign keys lead from user
+tables to knowledge tables, and chat searches passages directly in the
+database. Replacing all of it at once, together with the new knowledge-base
+format, would make faults hard to locate.
+
+**Decision:** The move happens in stages. Stage 1 swaps only the HTTP document
+API, with unchanged responses and exchange schema 1.
+
+- `retrieval` runs the signed image of `document-index-builder` with a
+  database of its own. It never receives the application database.
+- The same knowledge-base version is imported into both databases with
+  `normly-deploy kb-import`. An import preserves identifiers, so the foreign
+  keys stay valid and chat search, citations and watchlists work unchanged.
+- `NORMLY_DOCUMENT_API_URL` selects the API for frontend and chat. The default
+  is the bundled `api`, which keeps running as the way back.
+- The version of the retrieval image is fixed in `compose.yaml`.
+  `normly-deploy` verifies its signature against the release workflow of
+  `document-index-builder`, in addition to the five images of this repository.
+
+Later stages: the new exchange schema with passage search over HTTP, then
+removal of the foreign keys, the second copy of the knowledge base and the
+bundled `api`.
+
+**Rejected:** One switch-over of everything (no way back in small steps). The
+document API on the application database (the two repositories have separate
+migration histories). Independent imports into each database (identifiers of
+different versions do not match).
+
+**Consequences:** During stage 1 the knowledge base is stored twice, and `api`,
+`chat` and `retrieval` each hold the embedding model in memory. ADR-023's single
+version for all images does not cover the retrieval image.
+
+---
+
 ## Open items
 
 | Topic | Status | Next step |

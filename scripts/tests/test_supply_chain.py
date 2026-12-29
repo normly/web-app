@@ -124,7 +124,13 @@ def test_service_receives_every_variable_its_code_reads(service):
 
 
 SECRETS = {
-    "NORMLY_DATABASE_URL": {"migrate", "api", "accounts", "chat", "pipeline", "kb-import"},
+    "NORMLY_DATABASE_URL": {
+        "migrate", "api", "accounts", "chat", "pipeline", "kb-import",
+        # Same name in the document API's code, other value: see
+        # test_the_document_api_never_receives_the_application_database.
+        "retrieval-migrate", "retrieval", "retrieval-import",
+    },
+    "NORMLY_KNOWLEDGE_DATABASE_URL": {"retrieval-migrate", "retrieval", "retrieval-import"},
     "NORMLY_BUNDLED_POSTGRES_PASSWORD": {"postgres"},
     "NORMLY_SMTP_PASSWORD": {"accounts", "chat", "pipeline"},
     "NORMLY_GOOGLE_CLIENT_SECRET": {"accounts"},
@@ -136,6 +142,37 @@ SECRETS = {
 def test_secrets_reach_only_the_services_that_use_them(secret):
     holders = {name for name in SERVICES if secret in env_references(name)}
     assert holders <= SECRETS[secret], f"{secret} also reaches {sorted(holders - SECRETS[secret])}"
+
+
+RETRIEVAL = ("retrieval-migrate", "retrieval", "retrieval-import")
+
+
+@pytest.mark.parametrize("service", RETRIEVAL)
+def test_the_document_api_never_receives_the_application_database(service):
+    assert SERVICES[service]["environment"]["NORMLY_DATABASE_URL"] == "${NORMLY_KNOWLEDGE_DATABASE_URL:-}"
+
+
+def test_the_document_api_is_one_fixed_version_and_has_no_public_port():
+    images = {SERVICES[name]["image"] for name in RETRIEVAL}
+    assert len(images) == 1
+    assert re.fullmatch(
+        r"ghcr\.io/normly/document-index-builder/retrieval:\d+\.\d+\.\d+", images.pop()
+    )
+    assert not any("ports" in SERVICES[name] for name in RETRIEVAL)
+
+
+def test_frontend_and_chat_use_the_bundled_api_unless_told_otherwise():
+    default = "${NORMLY_DOCUMENT_API_URL:-http://api:8000}"
+    assert SERVICES["frontend"]["environment"]["NORMLY_API_BASE_URL"] == default
+    assert f"NORMLY_API_BASE_URL={default}" in SERVICES["chat"]["environment"]
+
+
+def test_the_mounted_knowledge_base_key_ships_with_the_release():
+    key = "core/src/normly_core/exchange/keys/kb-signing.pub.pem"
+    assert SERVICES["retrieval-import"]["volumes"] == [
+        "${NORMLY_KB_PUBLIC_KEY_FILE:-./" + key + "}:/kb-key.pem:ro"
+    ]
+    assert f"{key} /app/deploy/{key}" in (ROOT / "docker/python.Dockerfile").read_text()
 
 
 # --- Container hardening ----------------------------------------------------

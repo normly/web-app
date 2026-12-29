@@ -94,7 +94,8 @@ does not (`NORMLY_BRAND_COLOR_HSL=222 89% 55%`). They take only these keys
 from the file, and nothing in it is evaluated:
 
 - exactly `NORMLY_DATABASE_URL`, `NORMLY_BACKUP_AGE_RECIPIENT`,
-  `NORMLY_BACKUP_REMOTE`, `NORMLY_KB_PUBLIC_KEY_FILE` and `NORMLY_KB_BASE_URL`;
+  `NORMLY_BACKUP_REMOTE`, `NORMLY_KB_PUBLIC_KEY_FILE`, `NORMLY_KB_BASE_URL`
+  and `NORMLY_KNOWLEDGE_DATABASE_URL`;
 - every key starting with `RCLONE_` or `AWS_` (rclone credentials).
 
 Other variables the scripts understand, such as `NORMLY_BACKUP_BIN`, are
@@ -397,6 +398,9 @@ document, searches, a chat answer from Ollama, a registration mail):
 | caddy | 256 MB | – | 1 |
 | pipeline | 6 GB | 1.5 GB (small document) | 2 |
 | kb-import | 4 GB | not measured (no real dump yet) | 1 |
+| retrieval | 3 GB | not measured | 2 |
+| retrieval-migrate | 1 GB | – | 1 |
+| retrieval-import | 4 GB | not measured | 1 |
 | postgres (bundled) | 2 GB | 0.04 GB | 2 |
 | ollama (bundled) | 10 GB | 7.4 GB with `gemma4:e4b` | weight 512, no cap |
 | mailpit (bundled) | 256 MB | 0.01 GB | 1 |
@@ -1041,3 +1045,70 @@ there irrevocably.
 rollback` uses it as a preflight. `python -m normly_core.exchange info`
 prints the imported dump version (or `none`); the rollout and the backup
 record it.
+
+## Document API from document-index-builder
+
+The document API can come from
+[document-index-builder](https://github.com/normly/document-index-builder)
+instead of the bundled `api` service
+([ADR-031](../adr/README.md#adr-031-document-api-from-document-index-builder-stage-1)).
+It has a database of its own that holds only the knowledge base. Until you
+follow the steps below, nothing changes.
+
+```text
+                       ┌─► knowledge database ──► retrieval ◄── frontend, chat
+kb-import <version> ───┤
+                       └─► application database ◄── chat search, citations, watchlists
+```
+
+Both databases must hold the **same** knowledge-base version: citations and
+watchlists store identifiers of documents the document API returns. Import only
+with `normly-deploy kb-import`, never with `kb-import` or `retrieval-import`
+alone.
+
+### Switching over
+
+1. Create an empty database with its own user on PostgreSQL 16 or newer with
+   the `vector` extension available. Set `NORMLY_KNOWLEDGE_DATABASE_URL` in
+   `/opt/normly/.env`.
+2. Deploy a release that contains the document API. `normly-deploy` verifies
+   the signature of the retrieval image against the release workflow of
+   `document-index-builder`. The service itself does not start yet.
+3. Import the knowledge base into both databases:
+
+   ```bash
+   /opt/normly/bin/normly-deploy kb-import 2026.10.1
+   ```
+
+4. Add `retrieval` to `COMPOSE_PROFILES` (`COMPOSE_PROFILES=edge,retrieval`),
+   start the service and wait until it is healthy. It reports healthy only
+   with a compatible knowledge base:
+
+   ```bash
+   cd /opt/normly/current
+   export NORMLY_IMAGE_TAG="$(cat /opt/normly/state/current_tag)"   # never the "edge" default
+   docker compose up -d --no-build --wait retrieval
+   ```
+
+5. Set `NORMLY_DOCUMENT_API_URL=http://retrieval:8000` and recreate the two
+   callers:
+
+   ```bash
+   docker compose up -d --no-build --wait frontend chat
+   ```
+
+6. Check a search, a document page, a chat answer with citations, and adding a
+   document to the watchlist.
+
+### Switching back
+
+Remove `NORMLY_DOCUMENT_API_URL` from `.env` and repeat the command of step 5.
+No data is lost: the bundled `api` keeps running and reads the application
+database, which holds the same knowledge base.
+
+`normly-deploy rollback` imports the knowledge-base version of the restored
+release into both databases. A release from before the document API ignores
+the new settings and uses the bundled `api`.
+
+The knowledge database needs no backup of its own: it contains only the
+signed knowledge base and rate-limit counters.

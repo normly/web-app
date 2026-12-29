@@ -6,6 +6,7 @@
 #   bundled  postgres + ollama + mailpit  (self-hosting / development)
 #   edge     caddy with automatic TLS     (production on a public host)
 #   tools    pipeline (ingestion), run on demand with `docker compose run`
+#   retrieval  document API from normly/document-index-builder (ADR-031)
 # Configuration comes from .env (copy .env.example). Secrets never live here.
 # Each service receives only the variables it reads, listed under
 # `environment:` without a value: Compose takes the value from .env, and a
@@ -31,6 +32,16 @@ x-python-build: &python-build
   dockerfile: docker/python.Dockerfile
 
 x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 512
+
+# The document API is built and signed by normly/document-index-builder, with
+# its own versions (ADR-031). normly-deploy reads the version from this line and
+# verifies the signature. Raise it only together with a knowledge-base release
+# of the exchange schema that version reads.
+x-retrieval: &retrieval
+  image: ghcr.io/normly/document-index-builder/retrieval:0.1.0
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   pids_limit: 512
@@ -190,7 +201,7 @@ services:
     mem_limit: 3g
     cpus: 2
     environment:
-      - NORMLY_API_BASE_URL=http://api:8000
+      - NORMLY_API_BASE_URL=${NORMLY_DOCUMENT_API_URL:-http://api:8000}
       - NORMLY_ACCOUNTS_BASE_URL=http://accounts:8000
       - NORMLY_DATABASE_URL
       - NORMLY_LLM_PROVIDER
@@ -237,7 +248,7 @@ services:
       NORMLY_CONTACT_EMAIL: ${NORMLY_CONTACT_EMAIL:-}
       NORMLY_IMPRINT_URL: ${NORMLY_IMPRINT_URL:-}
       NORMLY_PUBLIC_BASE_URL: ${NORMLY_PUBLIC_BASE_URL:-http://localhost:3000}
-      NORMLY_API_BASE_URL: http://api:8000
+      NORMLY_API_BASE_URL: ${NORMLY_DOCUMENT_API_URL:-http://api:8000}
       NORMLY_ACCOUNTS_BASE_URL: http://accounts:8000
       NORMLY_CHAT_BASE_URL: http://chat:8000
     ports:
@@ -245,6 +256,9 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      retrieval:
+        condition: service_healthy
+        required: false            # absent when the retrieval profile is off
       accounts:
         condition: service_healthy
       chat:
@@ -331,6 +345,64 @@ services:
       - NORMLY_KB_PUBLIC_KEY_FILE
     depends_on:
       migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # The document API with a knowledge database of its own (ADR-031). It never
+  # receives the application's database, and no port is published: it trusts
+  # forwarded headers, so only frontend and chat may reach it.
+  retrieval-migrate:
+    <<: *retrieval
+    profiles: ["retrieval", "tools"]
+    command: ["python", "-m", "normly_core.migrate"]
+    mem_limit: 1g
+    cpus: 1
+    environment:
+      NORMLY_DATABASE_URL: ${NORMLY_KNOWLEDGE_DATABASE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    restart: "no"
+
+  retrieval:
+    <<: *retrieval
+    profiles: ["retrieval"]
+    mem_limit: 3g
+    cpus: 2
+    environment:
+      NORMLY_DATABASE_URL: ${NORMLY_KNOWLEDGE_DATABASE_URL:-}
+      NORMLY_API_REQUESTS_PER_MINUTE: ${NORMLY_API_REQUESTS_PER_MINUTE:-300}
+      NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE: ${NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE:-900}
+    depends_on:
+      retrieval-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Ready only once a compatible knowledge base has been imported.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    restart: unless-stopped
+
+  # Run by `normly-deploy kb-import`, which imports the same version into the
+  # application database first.
+  retrieval-import:
+    <<: *retrieval
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "normly_core.exchange", "import", "--fetch"]
+    command: ["latest"]
+    mem_limit: 4g
+    cpus: 1
+    environment:
+      NORMLY_DATABASE_URL: ${NORMLY_KNOWLEDGE_DATABASE_URL:-}
+      NORMLY_KB_BASE_URL: ${NORMLY_KB_BASE_URL:-}
+      NORMLY_KB_PUBLIC_KEY_FILE: /kb-key.pem
+    volumes:
+      - ${NORMLY_KB_PUBLIC_KEY_FILE:-./core/src/normly_core/exchange/keys/kb-signing.pub.pem}:/kb-key.pem:ro
+    depends_on:
+      retrieval-migrate:
         condition: service_completed_successfully
     restart: "no"
 
