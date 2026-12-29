@@ -3,7 +3,7 @@
 // Copyright (C) 2026 normly contributors
 
 import * as React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/lib/i18n/provider";
 import { JurisdictionProvider } from "@/lib/jurisdiction/provider";
@@ -327,6 +327,39 @@ describe("DocumentDetailContent", () => {
         "aria-label", "Von Watchlist entfernen",
       ),
     { timeout: 3000 });
+  });
+
+  it("keeps a click's result when the initial watchlist answer arrives after it", async () => {
+    mockFetch({
+      account: {
+        accountId: "acc-1", email: "a@example.de", firstName: null, lastName: null,
+        hasAvatar: false, hasPassword: true, notificationPreference: "none",
+      },
+    });
+    const respond = global.fetch;
+    let answerList!: (response: Response) => void;
+    const list = new Promise<Response>((resolve) => { answerList = resolve; });
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) =>
+      url === "/api/account/watchlist" && !options?.method ? list : respond(url, options),
+    );
+
+    renderDetail(DOCUMENT_ID);
+
+    fireEvent.click(await screen.findByTestId("watchlist-toggle"));
+    await waitFor(() =>
+      expect(screen.getByTestId("watchlist-toggle")).toHaveAttribute(
+        "aria-label", "Von Watchlist entfernen",
+      ),
+    );
+
+    // The list was read before the click, so it does not contain the Work yet.
+    await act(async () => {
+      answerList(new Response(JSON.stringify([]), { status: 200 }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByTestId("watchlist-toggle")).toHaveAttribute(
+      "aria-label", "Von Watchlist entfernen",
+    );
   });
 
   it("places the watchlist toggle next to the title, not in the rights sidebar", async () => {
