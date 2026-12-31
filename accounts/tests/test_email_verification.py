@@ -8,10 +8,11 @@ from sqlalchemy import select
 from normly_core.graph.domain import AccountTokenPurpose
 from normly_core.graph.postgres.orm import AccountTokenORM
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
+from tests.auth_support import register_and_sign_in
 
 
 def _register(client, email, password):
-    return client.post("/v1/accounts/register", json={"email": email, "password": password})
+    return register_and_sign_in(client, {"email": email, "password": password})
 
 
 def _verification_token(db_session, email):
@@ -29,7 +30,10 @@ def test_verify_email_marks_the_account_verified(client, db_session):
     _register(client, "verify@example.de", "correct horse battery staple")
     token = _verification_token(db_session, "verify@example.de")
 
-    response = client.get("/v1/accounts/verify-email", params={"token": token})
+    response = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": token, "password": "correct horse battery staple"},
+    )
 
     assert response.status_code == 200
     account = PostgresAccountRepository(db_session).get_account_by_email("verify@example.de")
@@ -37,8 +41,8 @@ def test_verify_email_marks_the_account_verified(client, db_session):
 
 
 def test_verify_email_rejects_an_unknown_token(client):
-    response = client.get(
-        "/v1/accounts/verify-email", params={"token": "not-a-real-token"}
+    response = client.post(
+        "/v1/accounts/verify-email", json={"token": "not-a-real-token"}
     )
 
     assert response.status_code == 400
@@ -48,8 +52,14 @@ def test_verify_email_rejects_a_reused_token(client, db_session):
     _register(client, "reuse-verify@example.de", "correct horse battery staple")
     token = _verification_token(db_session, "reuse-verify@example.de")
 
-    first = client.get("/v1/accounts/verify-email", params={"token": token})
-    second = client.get("/v1/accounts/verify-email", params={"token": token})
+    first = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": token, "password": "correct horse battery staple"},
+    )
+    second = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": token, "password": "correct horse battery staple"},
+    )
 
     assert first.status_code == 200
     assert second.status_code == 400
@@ -72,7 +82,10 @@ def test_resend_verification_email_sends_a_new_token_for_an_unverified_account(
     assert match is not None
     new_token = match.group(1)
 
-    verify_response = client.get("/v1/accounts/verify-email", params={"token": new_token})
+    verify_response = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": new_token, "password": "correct horse battery staple"},
+    )
     assert verify_response.status_code == 200
 
 
@@ -81,7 +94,10 @@ def test_resend_verification_email_is_silent_for_an_already_verified_account(
 ):
     _register(client, "already-verified@example.de", "correct horse battery staple")
     token = _verification_token(db_session, "already-verified@example.de")
-    client.get("/v1/accounts/verify-email", params={"token": token})
+    client.post(
+        "/v1/accounts/verify-email",
+        json={"token": token, "password": "correct horse battery staple"},
+    )
     email_sender.sent.clear()
 
     response = client.post(
@@ -104,9 +120,7 @@ def test_resend_verification_email_returns_the_same_response_for_an_unknown_addr
 
 
 def test_resend_mails_in_the_request_language(client, email_sender):
-    client.post(
-        "/v1/accounts/register",
-        json={"email": "resend-en@example.de", "password": "correct horse battery staple"},
+    register_and_sign_in(client, {"email": "resend-en@example.de", "password": "correct horse battery staple"},
     )
     email_sender.sent.clear()
 

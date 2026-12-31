@@ -252,3 +252,67 @@ def test_add_citation_stores_the_paragraph_index(db_session):
     assert without_index.paragraph_index is None
     stored = repo.citations_for_messages([message.id])[message.id]
     assert sorted(c.paragraph_index is None for c in stored) == [False, True]
+
+
+def _account(db_session, email):
+    from normly_core.graph.postgres.repositories import PostgresAccountRepository
+
+    return PostgresAccountRepository(db_session).create_account(email=email, password_hash=None)
+
+
+def test_stored_chats_of_an_account_are_counted_from_a_point_in_time(db_session):
+    from datetime import timedelta
+
+    repo = PostgresChatRepository(db_session)
+    account, other = _account(db_session, "count-a@example.de"), _account(db_session, "count-b@example.de")
+    since = _now()
+    old = repo.create_session(
+        session_token="count-old", jurisdiction="DE", language="de",
+        created_at=since - timedelta(hours=1), account_id=account.id,
+    )
+    new = repo.create_session(
+        session_token="count-new", jurisdiction="DE", language="de",
+        created_at=since + timedelta(seconds=1), account_id=account.id,
+    )
+    repo.create_session(
+        session_token="count-other", jurisdiction="DE", language="de",
+        created_at=since + timedelta(seconds=1), account_id=other.id,
+    )
+    # A question asked today in yesterday's session counts; answers do not.
+    for session, at in ((old, since - timedelta(minutes=5)), (old, since), (new, since)):
+        repo.create_message(
+            session_id=session.id, role=ChatMessageRole.USER, content="Frage",
+            answer_type=None, created_at=at,
+        )
+        repo.create_message(
+            session_id=session.id, role=ChatMessageRole.ASSISTANT, content="Antwort",
+            answer_type=ChatAnswerType.STRUCTURAL, created_at=at,
+        )
+
+    assert repo.count_sessions_created_since(account.id, since) == 1
+    assert repo.count_questions_since(account.id, since) == 2
+    assert repo.count_sessions_created_since(other.id, since) == 1
+    assert repo.count_questions_since(other.id, since) == 0
+
+
+def test_the_chat_storage_lock_of_an_account_holds_until_its_transaction_ends(migrated_engine):
+    import uuid
+
+    import pytest
+    import sqlalchemy as sa
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    account_id, other_id = uuid.uuid4(), uuid.uuid4()
+    with Session(migrated_engine) as holder, Session(migrated_engine) as waiter:
+        PostgresChatRepository(holder).lock_chat_storage(account_id)
+
+        waiter.execute(sa.text("SET LOCAL lock_timeout = '200ms'"))
+        PostgresChatRepository(waiter).lock_chat_storage(other_id)  # another account: free
+        with pytest.raises(OperationalError):
+            PostgresChatRepository(waiter).lock_chat_storage(account_id)
+        waiter.rollback()
+
+        holder.commit()
+        PostgresChatRepository(waiter).lock_chat_storage(account_id)  # released with the commit
+        waiter.rollback()

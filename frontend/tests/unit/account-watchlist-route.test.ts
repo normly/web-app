@@ -46,13 +46,13 @@ describe("/api/account/watchlist", () => {
   it("forwards DELETE for a given workId", async () => {
     vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
     global.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "removed" }), { status: 200 }));
-    const request = new NextRequest("http://localhost/api/account/watchlist/work-1", {
+    const request = new NextRequest("http://localhost/api/account/watchlist/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d", {
       method: "DELETE",
       headers: { cookie: "normly_account_session=acct-tok" },
     });
-    const response = await DELETE(request, { params: Promise.resolve({ workId: "work-1" }) });
+    const response = await DELETE(request, { params: Promise.resolve({ workId: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) });
     expect(response.status).toBe(200);
     const [url] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toBe("http://accounts.internal/v1/accounts/watchlist/work-1");
+    expect(url).toBe("http://accounts.internal/v1/accounts/watchlist/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d");
   });
 });

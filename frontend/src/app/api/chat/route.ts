@@ -2,12 +2,15 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
 import { rateLimitHeaders } from "@/lib/rate-limit-headers";
 import { applySessionCookies, clearChatSessionCookie, readSessionCookies } from "@/lib/session-cookies";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const payload = await request.json();
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
   const { chatSessionToken, accountSessionToken } = readSessionCookies(request);
 
   // The anonymous caller key for chat/'s quota, the same headers api/ gets.
@@ -30,6 +33,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // cookie only, never in the body the browser can read.
   const { session_token: _sessionToken, ...browserBody } = body;
   const response = NextResponse.json(browserBody, { status: backendResponse.status });
+  // A refusal (spent quota, daily limit, rate limit) says when to retry.
+  const retryAfter = backendResponse.headers.get("Retry-After");
+  if (retryAfter) {
+    response.headers.set("Retry-After", retryAfter);
+  }
 
   if (backendResponse.ok && typeof body.session_token === "string") {
     applySessionCookies(response, { chatSessionToken: body.session_token });

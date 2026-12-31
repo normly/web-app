@@ -7,10 +7,13 @@ from enum import Enum
 
 import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from normly_core.graph.domain import (
+    AdminAction,
+    BlockReason,
+    Role,
     AccountTokenPurpose,
     ChatAnswerType,
     ChatMessageRole,
@@ -468,10 +471,38 @@ class AccountORM(Base):
     # NULL = unknown (account created before it was stored).
     locale: Mapped[str | None] = mapped_column(sa.String(2), nullable=True)
 
+    # Exactly one role (ck_account_role); a publisher is bound to one publisher
+    # (ck_account_publisher_binding). Read on every request, never cached.
+    role: Mapped[Role] = mapped_column(
+        sa.Enum(
+            Role, name="account_role", native_enum=False, create_constraint=False,
+            values_callable=_enum_values, length=16,
+        ),
+        nullable=False, default=Role.USER, server_default=Role.USER.value,
+    )
+    publisher_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("publisher.id", name="fk_account_publisher_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    blocked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    block_reason: Mapped[BlockReason | None] = mapped_column(
+        sa.Enum(
+            BlockReason, name="block_reason", native_enum=False, create_constraint=False,
+            values_callable=_enum_values, length=20,
+        ),
+        nullable=True,
+    )
+
     __table_args__ = (
-        sa.UniqueConstraint("email", name="uq_account_email"),
         sa.CheckConstraint("locale IN ('de', 'en')", name="ck_account_locale"),
     )
+
+
+# On lower(email), not email: one address in two spellings is still one
+# account. Addresses are stored canonical (domain.canonical_email); the index
+# also catches any writer that forgets to (migration 0044).
+sa.Index("uq_account_email_lower", sa.func.lower(AccountORM.email), unique=True)
 
 
 class AccountSessionORM(Base):
@@ -534,8 +565,12 @@ class AccountTokenORM(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("token", name="uq_account_token_token"),
+        # An email_change token carries the account and the pending address
+        # (0042); every other purpose exactly one of the two (0014).
         sa.CheckConstraint(
-            "(account_id IS NULL) != (email IS NULL)",
+            "(purpose IN ('email_change', 'email_revert') AND account_id IS NOT NULL)"
+            " OR (purpose NOT IN ('email_change', 'email_revert')"
+            " AND (account_id IS NULL) != (email IS NULL))",
             name="ck_account_token_account_or_email",
         ),
     )
@@ -548,6 +583,9 @@ class OAuthStateORM(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     state: Mapped[str]
+    binding_hash: Mapped[str]
+    code_verifier: Mapped[str]
+    nonce: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
     )
@@ -556,6 +594,76 @@ class OAuthStateORM(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("state", name="uq_oauth_state_state"),
+    )
+
+
+class PublisherORM(Base):
+    __tablename__ = "publisher"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+
+
+sa.Index("uq_publisher_name_lower", sa.func.lower(PublisherORM.name), unique=True)
+
+
+class AccountInvitationORM(Base):
+    __tablename__ = "account_invitation"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email: Mapped[str]
+    role: Mapped[Role] = mapped_column(
+        sa.Enum(
+            Role, name="account_role", native_enum=False, create_constraint=False,
+            values_callable=_enum_values, length=16,
+        )
+    )
+    publisher_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("publisher.id", ondelete="RESTRICT"), nullable=True
+    )
+    locale: Mapped[str] = mapped_column(sa.String(2))
+    token: Mapped[str]
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("account.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (
+        sa.UniqueConstraint("token", name="uq_account_invitation_token"),
+        sa.Index("ix_account_invitation_expires_at", "expires_at"),
+    )
+
+
+sa.Index(
+    "uq_account_invitation_email_lower", sa.func.lower(AccountInvitationORM.email), unique=True
+)
+
+
+class AdminAuditLogORM(Base):
+    __tablename__ = "admin_audit_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    occurred_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True))
+    action: Mapped[AdminAction] = mapped_column(
+        sa.Enum(
+            AdminAction, name="admin_action", native_enum=False, create_constraint=False,
+            values_callable=_enum_values, length=32,
+        )
+    )
+    # No foreign keys: an entry outlives the account it names (ADR-030).
+    actor_account_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    target_account_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    target_invitation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    target_publisher_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    details: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+    __table_args__ = (
+        sa.Index("ix_admin_audit_log_occurred_at", "occurred_at"),
+        sa.Index("ix_admin_audit_log_target_account_id", "target_account_id"),
     )
 
 
@@ -766,6 +874,9 @@ class ChatSessionORM(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("session_token", name="uq_chat_session_token"),
+        # Created by the 0046 migration; chat/ counts an account's sessions
+        # and questions of the day on it (REQ-SEC-010).
+        sa.Index("ix_chat_session_account_id_created_at", "account_id", "created_at"),
     )
 
 
@@ -794,6 +905,12 @@ class ChatMessageORM(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), server_default=sa.func.now()
+    )
+
+    __table_args__ = (
+        # Created by the 0046 migration: an account's questions of the day
+        # are counted per session from a point in time (REQ-SEC-010).
+        sa.Index("ix_chat_message_session_id_created_at", "session_id", "created_at"),
     )
 
 
@@ -828,6 +945,27 @@ class RateLimitBucketORM(Base):
     # window_start and runs on every request; without this index that
     # filter forces a full table scan each time.
     __table_args__ = (sa.Index("ix_rate_limit_bucket_window_start", "window_start"),)
+
+
+class AuthRateLimitBucketORM(Base):
+    """
+    Attempt counters of the sign-in and mail-sending endpoints (REQ-SEC-006).
+    Separate from rate_limit_bucket: that table's retention cleanup assumes
+    one-minute windows and would delete these hour-long ones mid-window. Keys
+    name an address only by its hash, never in clear.
+    """
+
+    __tablename__ = "auth_rate_limit_bucket"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), primary_key=True
+    )
+    attempt_count: Mapped[int] = mapped_column(default=0)
+
+    __table_args__ = (
+        sa.Index("ix_auth_rate_limit_bucket_window_start", "window_start"),
+    )
 
 
 class KnowledgeBaseImportORM(Base):

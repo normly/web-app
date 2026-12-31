@@ -31,6 +31,7 @@ from normly_accounts.dependencies import get_email_sender
 from normly_core.notifications.email import RecordingEmailSender
 from normly_accounts.main import create_app
 from normly_core.graph.postgres.repositories import PostgresAccountRepository
+from tests.auth_support import register_and_sign_in
 
 
 def test_register_write_is_visible_from_a_separate_session(db_url, migrated_engine, monkeypatch):
@@ -45,9 +46,7 @@ def test_register_write_is_visible_from_a_separate_session(db_url, migrated_engi
     account_id: uuid.UUID | None = None
     try:
         with TestClient(app) as client:
-            response = client.post(
-                "/v1/accounts/register",
-                json={"email": email, "password": "correct horse battery staple"},
+            response = register_and_sign_in(client, {"email": email, "password": "correct horse battery staple"},
             )
             assert response.status_code == 200
             account_id = uuid.UUID(response.json()["account"]["id"])

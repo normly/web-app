@@ -14,5 +14,7 @@
 // thing in this branch to exercise). Keeping the plain data in its own
 // non-"use client" module lets both server and client code import the real
 // array; provider.tsx re-exports it for its existing client consumers.
+// The services accept only these (core/src/normly_core/input_validation.py);
+// keep both lists in step.
 export const JURISDICTIONS = ["DE", "EU"] as const;
 export type Jurisdiction = (typeof JURISDICTIONS)[number];

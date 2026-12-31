@@ -6,6 +6,7 @@ import io
 import re
 
 from PIL import Image
+from tests.auth_support import register_and_sign_in
 
 
 def _make_1x1_png() -> bytes:
@@ -16,9 +17,7 @@ def _make_1x1_png() -> bytes:
 
 def test_full_account_profile_lifecycle(client, email_sender):
     # 1. Register.
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "lifecycle@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "lifecycle@example.de", "password": "correct horse battery staple"},
     )
     assert register.status_code == 200
     headers = {"Authorization": f"Bearer {register.json()['session_token']}"}
@@ -45,7 +44,10 @@ def test_full_account_profile_lifecycle(client, email_sender):
 
     # 4. Request and confirm an email change.
     email_change = client.post(
-        "/v1/accounts/email/change", json={"new_email": "lifecycle-new@example.de"},
+        "/v1/accounts/email/change", json={
+            "new_email": "lifecycle-new@example.de",
+            "current_password": "correct horse battery staple",
+        },
         headers=headers,
     )
     assert email_change.status_code == 200
@@ -54,21 +56,21 @@ def test_full_account_profile_lifecycle(client, email_sender):
     # outgoing email, the same way test_email_change.py already does for the
     # equivalent single-endpoint case.
     token = re.search(r"token=([^&\s]+)", email_sender.sent[-1]["body"]).group(1)
-    confirm = client.get(
+    confirm = client.post(
         "/v1/accounts/email/confirm",
-        params={"token": token, "email": "lifecycle-new@example.de"},
+        json={"token": token, "email": "lifecycle-new@example.de"}, headers=headers,
     )
     assert confirm.status_code == 200
 
     # 5. Change the password.
     password_change = client.post(
         "/v1/accounts/password",
-        json={"current_password": "correct horse battery staple", "new_password": "new secret"},
+        json={"current_password": "correct horse battery staple", "new_password": "a new secret phrase"},
         headers=headers,
     )
     assert password_change.status_code == 200
     relogin = client.post(
-        "/v1/accounts/login", json={"email": "lifecycle-new@example.de", "password": "new secret"}
+        "/v1/accounts/login", json={"email": "lifecycle-new@example.de", "password": "a new secret phrase"}
     )
     assert relogin.status_code == 200
 
@@ -90,7 +92,7 @@ def test_full_account_profile_lifecycle(client, email_sender):
 
     # 8. Delete the account (needs the *new* password from step 5).
     delete = client.request(
-        "DELETE", "/v1/accounts/me", json={"password": "new secret"}, headers=headers,
+        "DELETE", "/v1/accounts/me", json={"password": "a new secret phrase"}, headers=headers,
     )
     assert delete.status_code == 200
 

@@ -15,6 +15,7 @@ from normly_chat.accounts_client import AccountsClient
 from normly_chat.api_client import ApiClient
 from normly_chat.budget_guard import BudgetGuard
 from normly_chat.budget_settings import BudgetSettings
+from normly_chat.caller_key import anonymous_caller
 from normly_chat.llm_client import LlmClient
 
 
@@ -30,7 +31,10 @@ def get_embedding_model(request: Request):
 
 
 def get_api_client(request: Request) -> ApiClient:
-    return request.app.state.api_client
+    # Bound to the caller of this request: api/ rate-limits per caller, and
+    # chat/'s calls must count against the caller they are made for.
+    anon_id, origin = anonymous_caller(request)
+    return request.app.state.api_client.for_caller(anon_id=anon_id, origin=origin)
 
 
 def get_accounts_client(request: Request) -> AccountsClient:

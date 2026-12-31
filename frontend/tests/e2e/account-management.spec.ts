@@ -3,6 +3,7 @@
 // Copyright (C) 2026 normly contributors
 
 import { test, expect } from "@playwright/test";
+import { signInAfterRegistering } from "./sign-in";
 
 async function openProfileOverlay(page: import("@playwright/test").Page) {
   // The trigger button's accessible name includes the Avatar fallback's
@@ -28,9 +29,7 @@ async function registerAndOpenAccountPage(page: import("@playwright/test").Page)
   await page.getByLabel("E-Mail-Adresse").fill(email);
   await page.getByLabel("Passwort").fill("correct horse battery staple");
   await page.getByRole("button", { name: "Konto erstellen" }).click();
-  // RegisterForm's onSuccess navigates to "/" (no dialog to close anymore --
-  // /login and /signup are full pages, not a modal).
-  await expect(page).toHaveURL("http://localhost:3000/");
+  await signInAfterRegistering(page, email);
 
   await openProfileOverlay(page);
   return email;
@@ -74,7 +73,8 @@ test.describe("account management", () => {
     await page.getByRole("button", { name: "Passwort ändern" }).click();
     await expect(page.getByText("Dein Passwort wurde geändert.")).toBeVisible();
 
-    await page.request.post("/api/auth/logout");
+    // APIRequestContext sends no Origin; the BFF refuses mutations without one.
+    await page.request.post("/api/auth/logout", { headers: { origin: "http://localhost:3000" } });
     await page.goto("/");
     await page.getByRole("link", { name: "Anmelden" }).click();
     await page.getByLabel("E-Mail-Adresse").fill(email);

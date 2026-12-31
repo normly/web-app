@@ -16,7 +16,7 @@ established English equivalent.
   EN ISO 9001 and BS EN ISO 9001 are the same Work; national adoptions and
   translations are relationships and attributes, respectively, not separate
   Works. See
-  the "Identifiers" section in `CLAUDE.md`.
+  the [Identifiers section in `AGENTS.md`](https://github.com/normly/web-app/blob/develop/AGENTS.md#identifiers).
 
 **Trägerorganisation**
 : Holds the brand, open data, and source code; responsible for the free
@@ -28,6 +28,18 @@ established English equivalent.
 : The publisher (e.g. DIN, VDI, DGUV) releases a standard; the
   Normenausschuss develops its content. For rights classification, the
   publisher is what counts.
+
+**Publisher (contract partner)**
+: In user management, the organization a publisher account is bound to —
+  the contract partner whose content usage the account may see, e.g. a
+  distributor. Not necessarily the publisher that releases a standard. See
+  [ADR-030](adr/README.md#adr-030-roles-publishers-and-user-management).
+
+**Roles: user, publisher, administrator**
+: Exactly one per account. *User* is every self-registered account;
+  *publisher* staff of a contract partner; *administrator* runs the
+  instance's user management. Not to be confused with *operator*, whoever
+  runs an instance.
 
 **Category A–D**
 : Rights classification per source, see

@@ -7,15 +7,14 @@
 # Pull requests never build images (D3 in the TP2 spec). Signing is keyless
 # (cosign + GitHub OIDC); no key material exists anywhere.
 #
-# Action versions (floating major tags, resolved 2026-10-08):
-#   actions/checkout           v7 -> v7.0.1
-#   docker/setup-buildx-action v4 -> v4.4.1
-#   docker/login-action        v4 -> v4.6.0
-#   sigstore/cosign-installer  v3 -> latest v3.x; the newest release (v4.1.2)
-#                              has no floating v4 tag yet, so v3 is the
-#                              highest major line that can be pinned as @vN.
-#                              It installs cosign 2.x, whose signatures any
-#                              cosign verify can read.
+# Actions are pinned to full commit SHAs (REQ-SEC-013): this job can push and
+# sign images, so a moved or compromised tag must not change what runs here.
+# The comment after each SHA names its release; Dependabot
+# (.github/dependabot.yml) proposes updates. Pinned 2026-12-03 to the commits
+# the floating major tags pointed at, so behaviour did not change:
+#   sigstore/cosign-installer stays on the v3 line, which installs cosign 2.x;
+#   v4 installs cosign 3, and normly-deploy's `cosign verify` would have to be
+#   re-checked before that update is merged.
 name: Images
 
 on:
@@ -46,7 +45,7 @@ jobs:
       packages: write   # push images and cache to GHCR
       id-token: write   # keyless signing: OIDC token for Sigstore
     steps:
-      - uses: actions/checkout@v7 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check that a release tag matches the package versions
         if: startsWith(github.ref, 'refs/tags/v')
@@ -88,9 +87,9 @@ jobs:
           sudo docker image prune -af >/dev/null
           df -h / | tail -1
 
-      - uses: docker/setup-buildx-action@v4 # v4.4.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@v4 # v4.6.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -105,7 +104,7 @@ jobs:
           PUSH: "1"
         run: docker buildx bake -f docker-bake.hcl --push --metadata-file /tmp/bake-meta.json
 
-      - uses: sigstore/cosign-installer@v3 # latest v3.x, see header
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1, see header
 
       - name: Sign every image by digest
         run: |

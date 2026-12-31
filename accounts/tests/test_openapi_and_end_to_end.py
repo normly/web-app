@@ -2,6 +2,7 @@
 # Copyright (C) 2026 normly contributors
 
 from normly_accounts.google_oauth import GoogleProfile
+from tests.auth_support import register_and_sign_in
 
 
 def test_openapi_schema_documents_every_v1_endpoint(client):
@@ -10,6 +11,7 @@ def test_openapi_schema_documents_every_v1_endpoint(client):
     paths = set(schema["paths"].keys())
     assert paths == {
         "/v1/accounts/register",
+        "/v1/accounts/invitations/accept",
         "/v1/accounts/login",
         "/v1/accounts/logout",
         "/v1/accounts/session",
@@ -28,12 +30,24 @@ def test_openapi_schema_documents_every_v1_endpoint(client):
         "/v1/accounts/avatar",
         "/v1/accounts/email/change",
         "/v1/accounts/email/confirm",
+        "/v1/accounts/email/revert",
         "/v1/accounts/me",
         "/v1/accounts/export",
         "/v1/accounts/watchlist",
         "/v1/accounts/watchlist/{work_id}",
         "/v1/accounts/notifications",
         "/v1/accounts/notifications/{notification_id}",
+        "/v1/admin/publishers",
+        "/v1/admin/invitations",
+        "/v1/admin/invitations/check",
+        "/v1/admin/invitations/{invitation_id}/resend",
+        "/v1/admin/invitations/{invitation_id}",
+        "/v1/admin/accounts/{account_id}",
+        "/v1/admin/accounts/{account_id}/block",
+        "/v1/admin/accounts/{account_id}/unblock",
+        "/v1/admin/users",
+        "/v1/admin/users/summary",
+        "/v1/admin/role-matrix",
     }
     assert schema["info"]["license"]["name"] == "Apache-2.0"
 
@@ -63,9 +77,7 @@ def test_full_email_password_lifecycle(client, db_session):
     from normly_core.graph.postgres.orm import AccountTokenORM
     from normly_core.graph.postgres.repositories import PostgresAccountRepository
 
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "capstone@example.de", "password": "first password here"},
+    register = register_and_sign_in(client, {"email": "capstone@example.de", "password": "first password here"},
     )
     assert register.status_code == 200
     token = register.json()["session_token"]
@@ -83,7 +95,10 @@ def test_full_email_password_lifecycle(client, db_session):
             AccountTokenORM.purpose == AccountTokenPurpose.EMAIL_VERIFICATION,
         )
     ).scalar_one()
-    verify = client.get("/v1/accounts/verify-email", params={"token": verify_row.token})
+    verify = client.post(
+        "/v1/accounts/verify-email",
+        json={"token": verify_row.token, "password": "first password here"},
+    )
     assert verify.status_code == 200
 
     logout = client.post("/v1/accounts/logout", json={"session_token": token})
@@ -113,31 +128,14 @@ def test_full_email_password_lifecycle(client, db_session):
 
 
 def test_google_and_magic_link_can_resolve_to_the_same_account(client, db_session):
-    from normly_accounts.dependencies import get_google_oauth_client
+    from tests.google_support import google_callback, override_google_client, seed_state
 
-    class _FakeGoogleOAuthClient:
-        def build_authorization_url(self, redirect_uri, state):
-            return f"https://accounts.google.com/o/oauth2/v2/auth?state={state}"
+    override_google_client(client.app, GoogleProfile(
+        subject_id="capstone-sub", email="both@example.de", email_verified=True
+    ))
+    seed_state(db_session, "s")
 
-        def exchange_code(self, code, redirect_uri):
-            return GoogleProfile(
-                subject_id="capstone-sub", email="both@example.de", email_verified=True
-            )
-
-    client.app.dependency_overrides[get_google_oauth_client] = _FakeGoogleOAuthClient
-    from datetime import datetime, timedelta, timezone
-
-    from normly_core.graph.postgres.repositories import PostgresOAuthStateRepository
-
-    now = datetime.now(timezone.utc)
-    PostgresOAuthStateRepository(db_session).create_state(
-        state="s", created_at=now, expires_at=now + timedelta(minutes=10)
-    )
-    db_session.commit()
-
-    google_login = client.get(
-        "/v1/accounts/google/callback", params={"code": "c", "state": "s"}
-    )
+    google_login = google_callback(client, {"code": "c", "state": "s"})
     assert google_login.status_code == 200
     account_id = google_login.json()["account"]["id"]
 

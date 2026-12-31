@@ -9,12 +9,17 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from normly_core.input_validation import Jurisdiction, OpaqueToken, multi_line_text
+
 
 class ChatRequest(BaseModel):
-    session_token: str | None = None
-    jurisdiction: str
+    session_token: OpaqueToken | None = None
+    # Stored with every new session, so only a served jurisdiction (REQ-SEC-010).
+    jurisdiction: Jurisdiction
     language: Literal["de", "en"]
-    message: str
+    # The length limit is configured (NORMLY_CHAT_MAX_MESSAGE_CHARS) and
+    # checked by the router, which names it in its own error code.
+    message: multi_line_text(None)
 
 
 class CitationResponse(BaseModel):
@@ -73,7 +78,10 @@ class DeletedSessionsResponse(BaseModel):
 
 
 class BudgetExhaustedDetail(BaseModel):
-    reason: Literal["quota_exhausted", "pool_daily_exhausted", "pool_monthly_exhausted"]
+    reason: Literal[
+        "quota_exhausted", "pool_daily_exhausted", "pool_monthly_exhausted",
+        "storage_limit_reached",
+    ]
     resets_at: datetime
     anonymous: bool
 

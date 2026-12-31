@@ -12,15 +12,34 @@
 // so a compiled .ts source would just be a second copy to keep in sync --
 // simpler and less drift-prone to write it directly as the file that ships.
 
-const CACHE_NAME = "normly-shell-v1";
-const SHELL_ASSETS = ["/", "/manifest.webmanifest"];
+// v2: v1 answered every visit to / from its cache, so a page kept the HTML,
+// CSP nonce and state of the first visit until the cache was cleared.
+const CACHE_NAME = "normly-shell-v2";
+const OFFLINE_PAGE = "/";
+const SHELL_ASSETS = [OFFLINE_PAGE, "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((names) => Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n))))
+      .then(() => self.clients.claim()),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached ?? fetch(event.request)),
-  );
+  const { request } = event;
+  // Pages always come from the server: each carries its own CSP nonce
+  // (REQ-SEC-011) and the visitor's current state. The cached shell is only
+  // the fallback when the network is gone.
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_PAGE)));
+    return;
+  }
+  event.respondWith(caches.match(request).then((cached) => cached ?? fetch(request)));
 });

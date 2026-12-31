@@ -2,21 +2,22 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { rateLimitHeaders } from "@/lib/rate-limit-headers";
 import { localeFromRequest } from "@/lib/i18n/resolve-locale";
-import { applySessionCookies } from "@/lib/session-cookies";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const payload = await request.json();
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
   const backendResponse = await fetch(`${getBackendUrls().accounts}/v1/accounts/register`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...rateLimitHeaders(request) },
     body: JSON.stringify({ ...payload, locale: localeFromRequest(request) }),
   });
+  // No session here: the same answer comes for a new and an existing address,
+  // and signing in follows the verification link (REQ-SEC-006).
   const body = await backendResponse.json();
-  const response = NextResponse.json(body, { status: backendResponse.status });
-  if (backendResponse.ok && typeof body.session_token === "string") {
-    applySessionCookies(response, { accountSessionToken: body.session_token });
-  }
-  return response;
+  return NextResponse.json(body, { status: backendResponse.status });
 }

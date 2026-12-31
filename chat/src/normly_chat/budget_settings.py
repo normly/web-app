@@ -25,6 +25,9 @@ _DEFAULTS = {
     "NORMLY_LLM_BUDGET_ANONYMOUS_MONTHLY_TOKENS": 20_000_000,
     "NORMLY_LLM_BUDGET_REGISTERED_DAILY_TOKENS": 3_000_000,
     "NORMLY_LLM_BUDGET_REGISTERED_MONTHLY_TOKENS": 50_000_000,
+    # What one account may store per day (REQ-SEC-010), graph answers included.
+    "NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY": 50,
+    "NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY": 500,
 }
 _RECIPIENTS_VAR = "NORMLY_LLM_BUDGET_ALERT_RECIPIENTS"
 
@@ -43,6 +46,8 @@ class BudgetSettings:
     registered_daily_quota: int
     pools: Mapping[str, PoolBudget]
     alert_recipients: tuple[str, ...]
+    account_sessions_daily: int = _DEFAULTS["NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY"]
+    account_questions_daily: int = _DEFAULTS["NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY"]
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] = os.environ) -> BudgetSettings:
@@ -80,4 +85,6 @@ class BudgetSettings:
             registered_daily_quota=positive("NORMLY_CHAT_QUOTA_REGISTERED_DAILY"),
             pools={"anonymous": pool("ANONYMOUS"), "registered": pool("REGISTERED")},
             alert_recipients=recipients,
+            account_sessions_daily=positive("NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY"),
+            account_questions_daily=positive("NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY"),
         )

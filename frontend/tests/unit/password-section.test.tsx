@@ -81,4 +81,52 @@ describe("PasswordSection", () => {
       expect(screen.getByText("Das aktuelle Passwort ist falsch.")).toBeInTheDocument(),
     );
   });
+
+  it("asks for a fresh sign-in when the backend requires one", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "reauthentication_required" }), { status: 403 }),
+    );
+
+    render(
+      <LocaleProvider initialLocale="de">
+        <PasswordSection />
+      </LocaleProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Neues Passwort"), { target: { value: "new secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Passwort ändern" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Melde dich zur Sicherheit erneut an und lege das Passwort innerhalb von 10 Minuten danach fest.",
+        ),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it("explains a new password the password policy refuses", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "password_too_common" }), { status: 422 }),
+    );
+
+    render(
+      <LocaleProvider initialLocale="de">
+        <PasswordSection />
+      </LocaleProvider>,
+    );
+    expect(screen.getByLabelText("Neues Passwort")).toHaveAccessibleDescription(
+      /Mindestens 12 und höchstens 128 Zeichen/,
+    );
+    fireEvent.change(screen.getByLabelText("Neues Passwort"), {
+      target: { value: "password1234" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Passwort ändern" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Dieses Passwort ist zu verbreitet und leicht zu erraten. Wähle ein anderes."),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Das aktuelle Passwort ist falsch.")).not.toBeInTheDocument();
+  });
 });

@@ -115,6 +115,9 @@ export function DocumentDetailContent({ documentId }: { documentId: string }) {
   const [isWatched, setIsWatched] = React.useState(false);
   const [isTogglingWatch, setIsTogglingWatch] = React.useState(false);
   const [watchError, setWatchError] = React.useState(false);
+  // Set once a click changed the watchlist: the initial list, if it answers
+  // only then, may predate the change and must not overwrite it.
+  const watchChangedRef = React.useRef(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -191,6 +194,7 @@ export function DocumentDetailContent({ documentId }: { documentId: string }) {
   }, [segments]);
 
   React.useEffect(() => {
+    watchChangedRef.current = false;
     if (!account || !workStructure) {
       setIsWatched(false);
       return;
@@ -199,12 +203,12 @@ export function DocumentDetailContent({ documentId }: { documentId: string }) {
     fetch("/api/account/watchlist")
       .then((response) => (response.ok ? response.json() : []))
       .then((entries: { workId: string }[]) => {
-        if (!cancelled) {
+        if (!cancelled && !watchChangedRef.current) {
           setIsWatched(entries.some((entry) => entry.workId === workStructure.work_id));
         }
       })
       .catch(() => {
-        if (!cancelled) setIsWatched(false);
+        if (!cancelled && !watchChangedRef.current) setIsWatched(false);
       });
     return () => {
       cancelled = true;
@@ -220,6 +224,7 @@ export function DocumentDetailContent({ documentId }: { documentId: string }) {
           method: "DELETE",
         });
         if (response.ok) {
+          watchChangedRef.current = true;
           setIsWatched(false);
           setWatchError(false);
         } else {
@@ -232,6 +237,7 @@ export function DocumentDetailContent({ documentId }: { documentId: string }) {
           body: JSON.stringify({ workId: workStructure.work_id }),
         });
         if (response.ok) {
+          watchChangedRef.current = true;
           setIsWatched(true);
           setWatchError(false);
         } else {

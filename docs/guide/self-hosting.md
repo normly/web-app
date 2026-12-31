@@ -19,8 +19,24 @@ separately versioned dump (see "Importing the knowledge base").
 ```bash
 git clone https://github.com/normly/web-app.git normly && cd normly
 cp .env.example .env
-# edit .env: set NORMLY_BUNDLED_POSTGRES_PASSWORD and the matching password
-# inside NORMLY_DATABASE_URL
+# generate a database password and put it in both places .env asks for:
+# NORMLY_BUNDLED_POSTGRES_PASSWORD and after "normly:" in NORMLY_DATABASE_URL
+openssl rand -hex 32
+docker compose up -d
+```
+
+The stack refuses to start while the database password is empty or an old
+example value such as `change-me`: the one-shot `migrate` service exits with a
+hint, and the other services wait for it (REQ-SEC-013).
+
+An installation created with the old example password keeps that password
+in its database volume; changing `.env` alone does not change it. Set the new
+password in the database first, then in `.env`:
+
+```bash
+docker compose exec postgres psql -U normly -d normly \
+  -c "ALTER USER normly PASSWORD '<the new password>'"
+# then put the same password into .env (both places) and run
 docker compose up -d
 ```
 
@@ -69,6 +85,7 @@ Edit `NORMLY_LLM_MODEL` in `.env`, then run `docker compose up -d`;
 | `bundled` | PostgreSQL (pgvector), Ollama, Mailpit   | you have no managed database or LLM        |
 | `edge`    | Caddy with automatic Let's Encrypt TLS   | the host is public and has a DNS name      |
 | `tools`   | nothing by itself                        | `docker compose run --rm pipeline …`       |
+| `retrieval` | Document API from `document-index-builder` | you follow [the switch-over steps](operations.md#document-api-from-document-index-builder) |
 
 Both at once: `COMPOSE_PROFILES=bundled,edge`.
 
@@ -79,6 +96,10 @@ Point the instance at managed services instead of the bundled ones:
 - `COMPOSE_PROFILES=edge`, `NORMLY_PUBLIC_HOST=app.example.org`,
   `NORMLY_PUBLIC_BASE_URL=https://app.example.org`,
   `NORMLY_FRONTEND_BIND=127.0.0.1` (Caddy is the only public entry point).
+  `NORMLY_PUBLIC_BASE_URL` must be the origin browsers use: the frontend
+  refuses state-changing requests from any other origin with 403. Compose
+  falls back to `http://localhost:3000` when it is unset, so a forgotten
+  value shows up as sign-in and every other change failing with 403.
 - `NORMLY_DATABASE_URL=postgresql+psycopg://…?sslmode=require` on a
   PostgreSQL 16+ with the `vector` extension available. The target
   database must already exist (the migration creates tables, not the
@@ -92,14 +113,30 @@ Point the instance at managed services instead of the bundled ones:
 - Mail: a real SMTP relay (`NORMLY_SMTP_*`; STARTTLS is used as soon as a
   username is set). Mails link to `NORMLY_PUBLIC_BASE_URL`; set
   `NORMLY_IMPRINT_URL` and `NORMLY_PRIVACY_URL` to your own imprint and
-  privacy policy, otherwise the mail footer carries no such links.
+  privacy policy, otherwise the mail footer carries no such links. Block and removal mails
+  name `NORMLY_CONTACT_EMAIL` as the contact; without it they name
+  `NORMLY_IMPRINT_URL`, and without that `NORMLY_PUBLIC_BASE_URL`.
 
 Ports 80 and 443 must be reachable from the internet for Let's Encrypt.
+
+The frontend sends its own security headers (Content-Security-Policy and
+others, REQ-SEC-011). The edge Caddy adds `Strict-Transport-Security`,
+starting with a one-day lifetime (`NORMLY_HSTS_MAX_AGE`); see the operations
+guide for raising it. Behind your own reverse proxy instead of Caddy, add
+HSTS there.
 
 ## Configuration reference
 
 All variables are documented inline in `.env.example`. Frontend-specific
 branding variables are described in `frontend/README.md`.
+
+Each container receives only the variables its service reads, as listed under
+`environment:` in `compose.yaml`; other entries in `.env` do not reach any
+container (REQ-SEC-013). Every container also runs without Linux
+capabilities, with `no-new-privileges` and with memory, CPU and process
+limits; the values and how to raise them are in the
+[operations guide](operations.md#container-limits). If you switch the bundled
+Ollama to a bigger model, raise its 10 GB memory limit accordingly.
 
 ## Verifying image signatures
 
@@ -157,7 +194,7 @@ docker compose run --rm pipeline ingest dguv --directory /data/raw/dguv
 ```
 
 Sources: `eur-lex`, `dguv`, `baua`. Other maintenance commands:
-`backfill-document-embeddings`, `cleanup-notifications`, `cleanup-user-data`, `notify-watchers`.
+`backfill-document-embeddings`, `cleanup-notifications`, `cleanup-user-data`, `grant-admin`, `notify-watchers`.
 
 ## User data
 
@@ -168,7 +205,7 @@ Sources: `eur-lex`, `dguv`, `baua`. Other maintenance commands:
   quota is counted server-side by rate limiting and does not depend on chats.
 - **Retention.** `cleanup-user-data` enforces the retention periods
   (expired sessions and tokens, abandoned registrations (after a warning e-mail, so SMTP must be configured), old notifications,
-  the deletion log):
+  expired invitations, old admin audit entries, the deletion log):
 
   ```bash
   docker compose run --rm pipeline cleanup-user-data
@@ -177,6 +214,9 @@ Sources: `eur-lex`, `dguv`, `baua`. Other maintenance commands:
   It is idempotent and prints counters only. Run it daily (cron or a systemd
   timer; the single-VM setup in [Operations](operations.md#cleaning-up-user-data)
   ships one). The periods are listed there.
+- **First administrator.** Sign up in the web app, then grant the role:
+  `docker compose run --rm pipeline grant-admin --email you@example.org`.
+  Further administrators and publishers are invited from *User management*.
 - **Export and deletion.** Signed-in users can download their data as JSON
   (`GET /v1/accounts/export`) and delete their account, which removes its data
   ([ADR-027](../adr/README.md#adr-027-lifecycle-of-user-data)). Deletions

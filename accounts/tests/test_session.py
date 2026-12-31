@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 normly contributors
 
+from tests.auth_support import register_and_sign_in
+
 
 def test_session_returns_the_account_for_a_valid_token(client):
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "session@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "session@example.de", "password": "correct horse battery staple"},
     )
     token = register.json()["session_token"]
 
@@ -28,9 +28,7 @@ def test_session_returns_401_for_an_unknown_token(client):
 def test_session_extends_the_expiry_on_each_successful_check(client, db_session):
     from normly_core.graph.postgres.repositories import PostgresAccountSessionRepository
 
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "extend@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "extend@example.de", "password": "correct horse battery staple"},
     )
     token = register.json()["session_token"]
     session_repo = PostgresAccountSessionRepository(db_session)
@@ -55,9 +53,7 @@ def test_session_returns_401_when_the_authorization_header_is_missing(client):
 
 
 def test_session_returns_401_for_an_authorization_header_without_the_bearer_scheme(client):
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "noscheme@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "noscheme@example.de", "password": "correct horse battery staple"},
     )
     token = register.json()["session_token"]
 
@@ -72,9 +68,7 @@ def test_the_session_token_never_travels_in_the_query_string(client):
     A 30-day credential in a URL lands in access logs and proxy history. The
     old query-parameter form must be gone, not merely deprecated.
     """
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "noquery@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "noquery@example.de", "password": "correct horse battery staple"},
     )
     token = register.json()["session_token"]
 
@@ -90,9 +84,7 @@ def test_session_returns_the_stored_notification_preference(client):
     profile overlay's Notifications tab renders with nothing selected, no
     matter what is actually stored.
     """
-    register = client.post(
-        "/v1/accounts/register",
-        json={"email": "notifpref@example.de", "password": "correct horse battery staple"},
+    register = register_and_sign_in(client, {"email": "notifpref@example.de", "password": "correct horse battery staple"},
     )
     token = register.json()["session_token"]
     headers = {"Authorization": f"Bearer {token}"}

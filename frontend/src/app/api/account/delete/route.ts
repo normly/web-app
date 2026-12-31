@@ -3,8 +3,9 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
-import { readSessionCookies } from "@/lib/session-cookies";
+import { clearAccountSessionCookie, readSessionCookies } from "@/lib/session-cookies";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const { accountSessionToken } = readSessionCookies(request);
@@ -12,7 +13,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ detail: "not authenticated" }, { status: 401 });
   }
 
-  const payload = await request.json();
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
   const backendResponse = await fetch(`${getBackendUrls().accounts}/v1/accounts/me`, {
     method: "DELETE",
     headers: {
@@ -23,7 +26,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await backendResponse.json();
   const response = NextResponse.json(body, { status: backendResponse.status });
   if (backendResponse.ok) {
-    response.cookies.delete("normly_account_session");
+    clearAccountSessionCookie(response);
   }
   return response;
 }

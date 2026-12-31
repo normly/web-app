@@ -94,7 +94,8 @@ does not (`NORMLY_BRAND_COLOR_HSL=222 89% 55%`). They take only these keys
 from the file, and nothing in it is evaluated:
 
 - exactly `NORMLY_DATABASE_URL`, `NORMLY_BACKUP_AGE_RECIPIENT`,
-  `NORMLY_BACKUP_REMOTE`, `NORMLY_KB_PUBLIC_KEY_FILE` and `NORMLY_KB_BASE_URL`;
+  `NORMLY_BACKUP_REMOTE`, `NORMLY_KB_PUBLIC_KEY_FILE`, `NORMLY_KB_BASE_URL`
+  and `NORMLY_KNOWLEDGE_DATABASE_URL`;
 - every key starting with `RCLONE_` or `AWS_` (rclone credentials).
 
 Other variables the scripts understand, such as `NORMLY_BACKUP_BIN`, are
@@ -115,7 +116,9 @@ Compose and the scripts read `.env` in slightly different dialects:
 
 Create `/opt/normly/.env` from `.env.example` (production-style settings, see
 [Self-Hosting](self-hosting.md#production-style-setup)) and add the backup
-variables below.
+variables below. Containers receive only the variables `compose.yaml` lists
+for them ([Container limits](#container-limits)); the backup variables are
+read by the scripts on the host.
 
 ## Deploying a release
 
@@ -328,6 +331,99 @@ running, `current_tag` is unchanged. Running the same `rollback` command again i
 rebuilds the schema from the backup each time. On success the failed-rollout
 marker is cleared.
 
+## HTTPS and HSTS
+
+The edge Caddy sends `Strict-Transport-Security` (REQ-SEC-011): a browser
+that has seen it uses only HTTPS for the host for `max-age` seconds, also for
+links and typed `http://` addresses. This cannot be revoked from the server.
+If TLS fails during that time (an expired certificate, a failed renewal),
+returning visitors cannot reach the instance at all until the lifetime ends.
+
+`NORMLY_HSTS_MAX_AGE` sets the lifetime and starts at one day. Raise it in
+steps once certificate renewal and deployments have run without TLS problems:
+
+| Step | `NORMLY_HSTS_MAX_AGE` | When |
+|---|---|---|
+| Start | `86400` (1 day) | default |
+| 2 | `604800` (1 week) | after a week without TLS problems |
+| Target | `31536000` (1 year) | after another few weeks |
+
+Set the value in the VM's `.env` and recreate Caddy; no release is needed:
+
+```bash
+sudo docker compose up -d caddy
+curl -sI https://app.example.org/ | grep -i strict-transport-security
+```
+
+`includeSubDomains` and `preload` are deliberately not set: they would also
+force HTTPS on every other host of the domain, and a preload entry can hardly
+be taken back. They are a decision for the owner of the domain.
+
+The other security headers (Content-Security-Policy, `nosniff`, frame,
+referrer and permissions policies) come from the frontend itself, so an
+instance behind another reverse proxy has them too; that proxy then has to
+add HSTS itself.
+
+## Unsupported HTTP methods
+
+Next.js cannot represent `TRACE`, `TRACK` and `CONNECT` and answers them
+with 500 before any of the application's code runs. The edge Caddy answers
+them with 405 and an `Allow` header instead (REQ-SEC-014). Behind another
+reverse proxy, that proxy has to do the same; a frontend served directly
+still answers 500. To check a deployment:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X TRACE https://app.example.org/   # 405
+```
+
+## Container limits
+
+Every container in `compose.yaml` runs without Linux capabilities (postgres
+gets back the five it needs to switch to its own user), with
+`no-new-privileges`, and with a memory, CPU and process limit (REQ-SEC-013).
+Each one receives only the `.env` variables its service reads; a variable
+added to `/opt/normly/.env` reaches no container unless `compose.yaml` lists
+it for that service.
+
+Limits and the peak usage measured on 2026-12-03 (bundled stack, one ingested
+document, searches, a chat answer from Ollama, a registration mail):
+
+| Service | Memory limit | Measured peak | CPUs |
+|---|---|---|---|
+| api | 3 GB | 0.74 GB | 2 |
+| chat | 3 GB | 0.73 GB | 2 |
+| accounts | 1 GB | 0.11 GB | 1 |
+| frontend | 1 GB | 0.11 GB | 2 |
+| migrate | 1 GB | – | 1 |
+| caddy | 256 MB | – | 1 |
+| pipeline | 6 GB | 1.5 GB (small document) | 2 |
+| kb-import | 4 GB | not measured (no real dump yet) | 1 |
+| retrieval | 3 GB | not measured | 2 |
+| retrieval-migrate | 1 GB | – | 1 |
+| retrieval-import | 4 GB | not measured | 1 |
+| postgres (bundled) | 2 GB | 0.04 GB | 2 |
+| ollama (bundled) | 10 GB | 7.4 GB with `gemma4:e4b` | weight 512, no cap |
+| mailpit (bundled) | 256 MB | 0.01 GB | 1 |
+
+Every container may run 512 processes and threads (pipeline 1024).
+
+A container that exceeds its memory limit is killed and restarted
+(`restart: unless-stopped`); api and chat are then unavailable for about a
+minute while the embedding model loads. Check for it with:
+
+```bash
+docker inspect -f '{{.Name}} OOMKilled={{.State.OOMKilled}} restarts={{.RestartCount}}' $(docker ps -aq)
+```
+
+A CPU limit only slows a container down. Ollama has a lower CPU weight
+instead of a hard cap: with a cap of four cores, a chat answer on CPU ran past
+chat's two-minute timeout.
+
+To raise a limit, change `compose.yaml` in a pull request; the VM takes it
+with the next release, because `normly-deploy` uses the `compose.yaml`
+shipped in the pipeline image. The import holds one dump file at a time in
+memory, so kb-import is the limit to watch as the knowledge base grows.
+
 ## LLM cost caps
 
 normly bounds its own inference costs (ADR-029): the chat service counts the
@@ -403,11 +499,130 @@ with Session(create_engine(os.environ['NORMLY_DATABASE_URL'])) as s:
         print(pool, r.pool_totals(pool=pool, day=date.today()))"
 ```
 
+### Stored chats per account
+
+Every question of a signed-in account is stored, graph answers included, so
+the chat service also limits what one account stores per UTC day
+(REQ-SEC-010). Beyond either limit a request answers 429 with the reason
+`storage_limit_reached` and the reset time, and nothing is stored. Invalid
+values fail the start.
+
+The limits bound what an account keeps, not how often it asks: a deleted
+chat and its questions no longer count. Requests of one signed-in account
+that arrive at the same moment are answered one after the other, so they
+cannot pass a limit together.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `NORMLY_CHAT_SESSIONS_PER_ACCOUNT_DAILY` | New chats per account per day | 50 |
+| `NORMLY_CHAT_QUESTIONS_PER_ACCOUNT_DAILY` | Stored questions per account per day | 500 |
+
+## API rate limits
+
+The `api` service limits anonymous requests per minute (REQ-SEC-004). Each
+request counts against the caller, keyed by the browser ID (cookie
+`normly_anon_id`) and the client address, and against the client address
+alone:
+
+| Variable | Meaning | Starting default |
+|---|---|---|
+| `NORMLY_API_REQUESTS_PER_MINUTE` | Requests per browser ID and client address, per minute | 300 |
+| `NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE` | Requests per client address (IPv6 per /64 prefix), per minute | 900 |
+
+The defaults are starting points, not measured values. Invalid values fail
+the start of the `api` service. The window is fixed (aligned to the minute),
+not sliding.
+
+A request beyond either limit answers 429 with `Retry-After` set to the end
+of the minute. The browser ID is chosen by the browser, so only the
+per-address counter bounds a caller that keeps changing it; a value that is
+not a UUID is ignored. A request the caller's own counter refuses does not
+count against the address, so other users behind the same address keep
+their share. The client address is the rightmost `X-Forwarded-For` entry.
+
+The `chat` service passes the caller's browser ID and address on to `api` for
+the lookups it makes for an answer or a chat history, so these count against
+that caller too. When `api` refuses such a lookup, a chat question answers
+429 with `detail` `rate_limited` and the same `Retry-After`, and the
+frontend asks the user to wait a minute; a loaded chat history shows the
+affected citations without a label.
+
+Many users behind one address (a company network) share the per-address
+limit. A document page costs about six requests plus one per reference, so
+the default allows roughly 15 to 100 page views per minute for a whole
+network, depending on the documents. Raise
+`NORMLY_API_REQUESTS_PER_ADDRESS_PER_MINUTE` if such users hit it during
+normal use. The counters live in the `rate_limit_bucket` table and are
+removed after ten minutes.
+
+## Sign-in rate limits
+
+The accounts service limits sign-in, registration and the mail-sending
+requests (password reset, magic link, verification resend) per client address
+and per target address (REQ-SEC-006). The client address is the rightmost
+`X-Forwarded-For` entry, as in `api` and `chat`. This is only safe while the
+accounts service is reachable through the reverse proxy alone; the Compose
+file publishes no port for it.
+
+| Variable | Meaning | Starting default |
+|---|---|---|
+| `NORMLY_AUTH_LOGIN_ATTEMPTS_PER_ADDRESS` | Sign-in attempts per client address, per 15 minutes | 30 |
+| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT` | Failed sign-ins per target address and client address, per 15 minutes | 10 |
+| `NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL` | Failed sign-ins per target address from all client addresses, per 15 minutes | 100 |
+| `NORMLY_AUTH_REGISTRATIONS_PER_ADDRESS_HOURLY` | Registrations per client address, per hour | 10 |
+| `NORMLY_AUTH_MAIL_REQUESTS_PER_ADDRESS_HOURLY` | Mail requests per client address, per hour | 20 |
+| `NORMLY_AUTH_MAILS_PER_RECIPIENT_HOURLY` | Account mails per recipient and client address, per hour, across all mail kinds | 3 |
+| `NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY` | Account mails per recipient from all client addresses, per hour | 10 |
+
+The defaults are starting points, not measured values. Invalid values fail
+the start of the accounts service. Windows are fixed (aligned to the quarter
+hour and the hour), not sliding.
+
+A limit per client address answers 429; IPv6 callers are counted per /64
+prefix. Once a client address has too many failed sign-ins for a target
+address, every sign-in for that target from that client address answers 429
+until the window ends, even with the right password. The owner signing in
+from elsewhere is not affected. Only the total, counted over all client
+addresses, locks the target for everyone; an address that keeps trying after
+its own lock does not add to it. The password check on a verification link
+is limited the same way, per link. A mail beyond a recipient limit is not
+sent, and the response does not change. Account mails are sent after the
+response, so its timing does not reveal whether an account exists.
+
+Locking out an owner therefore takes many client addresses: enough to reach
+`NORMLY_AUTH_LOGIN_FAILURES_PER_ACCOUNT_TOTAL` or
+`NORMLY_AUTH_MAILS_PER_RECIPIENT_TOTAL_HOURLY`. Google sign-in stays
+available. If an account is targeted this way, block the attacking addresses
+at the proxy or raise the totals.
+
+Many users behind one address (a company network) share the per-address
+limits; raise them if they hit the limits during normal use.
+
+The counters live in the `auth_rate_limit_bucket` table and are removed
+after two hours. Target addresses appear there only as a hash.
+
+### Accounts sharing an address
+
+Since migration `0044`, account addresses are stored trimmed and lower-cased
+and are unique regardless of case. If two existing accounts differ only in
+the case of their address, the migration stops and lists their account IDs
+in groups, and the services of the new release do not start, since they wait
+for the migration. They cannot be merged
+automatically, because they may belong to different people. Resolve each
+group by hand, then run the deployment again:
+
+1. Look at the accounts of a group (`SELECT id, email, email_verified_at,
+   created_at FROM account WHERE id IN (...)`) and, if needed, contact the
+   owner.
+2. Keep one account, usually the verified one. Remove the others in the
+   administration area after the owner agrees, or give each a unique address
+   with `UPDATE account SET email = ... WHERE id = ...`.
+
 ## Backups
 
 `normly-backup` dumps **only the user-data tables** (`python -m
 normly_core.exchange tables user` lists them): accounts, chats, watchlists,
-notifications, rate-limit buckets, the LLM cost-cap counters
+notifications, rate-limit buckets (including the sign-in counters), the LLM cost-cap counters
 (`llm_token_usage`, `llm_question_count`, `llm_budget_alert`), and the
 deletion log. The knowledge base is not backed up; it is
 reproduced from its dump version. The only knowledge-base rows a backup adds
@@ -611,7 +826,7 @@ systemctl list-timers normly-cleanup.timer
 
 To run it by hand: `sudo /opt/normly/bin/normly-cleanup`. The output is one
 line, for example `sessions=3 tokens=7 unverified_accounts=0
-warnings_sent=0 notifications_read=12 notifications_unread=0 anonymous_chats=0 deletion_log=0`.
+warnings_sent=0 notifications_read=12 notifications_unread=0 anonymous_chats=0 invitations=0 admin_audit=0 deletion_log=0`.
 
 The script skips the run (message on stderr, exit code 0) while
 `/opt/normly/state/deploy.lock` exists, because a deploy or rollback drops and
@@ -626,8 +841,10 @@ The periods are named constants in `core/src/normly_core/retention.py`:
 |---|---|
 | expired account sessions | 7 days after expiry |
 | one-time account tokens (verification, reset, magic link) | 24 hours after expiry or use |
-| abandoned registrations, with their tokens and chats | email never verified, created more than 30 days ago, **no** Google identity, **no** session row and **no** sign-in within the last 30 days, **and** 14 days after a delivered warning e-mail |
+| abandoned registrations, with their tokens and chats | email never verified, created more than 30 days ago, **no** Google identity, **no** session row and **no** sign-in within the last 30 days, not blocked, role `user`, **and** 14 days after a delivered warning e-mail |
 | notifications | read: 60 days after creation; unread: 365 days after creation |
+| expired invitations | 30 days after expiry (`INVITATION_EXPIRED_GRACE`) |
+| admin audit entries | 2 years (`ADMIN_AUDIT_RETENTION`) |
 | deletion log entries | 90 days |
 | chats without an account (legacy data) | on every run |
 | LLM cost-cap question counters | older than yesterday (UTC days); today and yesterday are kept |
@@ -654,6 +871,21 @@ sign-in within 14 days keeps it (the sign-in is recorded in
 user deletes them, or the account. The reasoning is in
 [ADR-027](../adr/README.md#adr-027-lifecycle-of-user-data). The periods
 are project decisions and should be reviewed by a data-protection professional.
+
+## Granting the first administrator
+
+`python -m normly_core.pipeline grant-admin --email you@example.org` sets the
+`administrator` role on an existing account (the person signs up in the web
+app first). On the VM:
+
+```bash
+docker compose run --rm pipeline grant-admin --email you@example.org
+```
+
+Further administrators and publishers are invited from **User management**
+(`/admin/users`, visible to administrators in the sidebar). Accounts can be
+downgraded, blocked or removed there; every action is recorded in the
+admin audit log (ADR-030).
 
 ## Deletions and backups
 
@@ -813,3 +1045,70 @@ there irrevocably.
 rollback` uses it as a preflight. `python -m normly_core.exchange info`
 prints the imported dump version (or `none`); the rollout and the backup
 record it.
+
+## Document API from document-index-builder
+
+The document API can come from
+[document-index-builder](https://github.com/normly/document-index-builder)
+instead of the bundled `api` service
+([ADR-031](../adr/README.md#adr-031-document-api-from-document-index-builder-stage-1)).
+It has a database of its own that holds only the knowledge base. Until you
+follow the steps below, nothing changes.
+
+```text
+                       ┌─► knowledge database ──► retrieval ◄── frontend, chat
+kb-import <version> ───┤
+                       └─► application database ◄── chat search, citations, watchlists
+```
+
+Both databases must hold the **same** knowledge-base version: citations and
+watchlists store identifiers of documents the document API returns. Import only
+with `normly-deploy kb-import`, never with `kb-import` or `retrieval-import`
+alone.
+
+### Switching over
+
+1. Create an empty database with its own user on PostgreSQL 16 or newer with
+   the `vector` extension available. Set `NORMLY_KNOWLEDGE_DATABASE_URL` in
+   `/opt/normly/.env`.
+2. Deploy a release that contains the document API. `normly-deploy` verifies
+   the signature of the retrieval image against the release workflow of
+   `document-index-builder`. The service itself does not start yet.
+3. Import the knowledge base into both databases:
+
+   ```bash
+   /opt/normly/bin/normly-deploy kb-import 2026.10.1
+   ```
+
+4. Add `retrieval` to `COMPOSE_PROFILES` (`COMPOSE_PROFILES=edge,retrieval`),
+   start the service and wait until it is healthy. It reports healthy only
+   with a compatible knowledge base:
+
+   ```bash
+   cd /opt/normly/current
+   export NORMLY_IMAGE_TAG="$(cat /opt/normly/state/current_tag)"   # never the "edge" default
+   docker compose up -d --no-build --wait retrieval
+   ```
+
+5. Set `NORMLY_DOCUMENT_API_URL=http://retrieval:8000` and recreate the two
+   callers:
+
+   ```bash
+   docker compose up -d --no-build --wait frontend chat
+   ```
+
+6. Check a search, a document page, a chat answer with citations, and adding a
+   document to the watchlist.
+
+### Switching back
+
+Remove `NORMLY_DOCUMENT_API_URL` from `.env` and repeat the command of step 5.
+No data is lost: the bundled `api` keeps running and reads the application
+database, which holds the same knowledge base.
+
+`normly-deploy rollback` imports the knowledge-base version of the restored
+release into both databases. A release from before the document API ignores
+the new settings and uses the bundled `api`.
+
+The knowledge database needs no backup of its own: it contains only the
+signed knowledge base and rate-limit counters.

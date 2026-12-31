@@ -20,14 +20,14 @@ describe("GET /api/documents/[id]/segments", () => {
       .mockResolvedValue(new Response(JSON.stringify([{ id: "s1" }]), { status: 200 }));
 
     const response = await GET(
-      new NextRequest("http://localhost/api/documents/doc-1/segments?jurisdiction=AT"),
-      { params: Promise.resolve({ id: "doc-1" }) },
+      new NextRequest("http://localhost/api/documents/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/segments?jurisdiction=AT"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([{ id: "s1" }]);
     const [url] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(url).toBe("http://api.internal/v1/documents/doc-1/segments?jurisdiction=AT");
+    expect(url).toBe("http://api.internal/v1/documents/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/segments?jurisdiction=AT");
   });
 
   it("passes a 404 through", async () => {
@@ -37,8 +37,8 @@ describe("GET /api/documents/[id]/segments", () => {
       .mockResolvedValue(new Response(JSON.stringify({ detail: "document not found" }), { status: 404 }));
 
     const response = await GET(
-      new NextRequest("http://localhost/api/documents/doc-1/segments"),
-      { params: Promise.resolve({ id: "doc-1" }) },
+      new NextRequest("http://localhost/api/documents/5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d/segments"),
+      { params: Promise.resolve({ id: "5b1e7c3a-2d4f-4a6b-8c9d-0e1f2a3b4c5d" }) },
     );
 
     expect(response.status).toBe(404);

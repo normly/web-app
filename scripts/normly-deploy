@@ -6,6 +6,7 @@
 #
 #   normly-deploy deploy <vX.Y.Z>
 #   normly-deploy rollback --age-identity FILE [--yes]
+#   normly-deploy kb-import <version>
 #   normly-deploy status
 #
 # No STACKIT credentials live on GitHub: the VM pulls signed images, verifies
@@ -20,6 +21,8 @@ KEPT="$STATE/rollback-deletions.json"
 RELEASES="$NORMLY_DIR/releases"
 REGISTRY="${NORMLY_REGISTRY:-ghcr.io/normly/web-app}"
 IMAGES=(api chat accounts pipeline frontend)
+# Built and signed by its own repository, with its own versions (ADR-031).
+RETRIEVAL_IMAGE=ghcr.io/normly/document-index-builder/retrieval
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_BIN="${NORMLY_BACKUP_BIN:-$HERE/normly-backup}"
 OIDC_ISSUER="https://token.actions.githubusercontent.com"
@@ -98,34 +101,84 @@ take_lock() {
 # or checked against these digests: a re-pointed tag cannot slip in.
 declare -A DIGESTS=()
 
-verify_images() {
-  local tag="$1" image output digest
-  for image in "${IMAGES[@]}"; do
-    output="$(cosign verify \
-      --certificate-identity-regexp "^https://github\\.com/normly/web-app/\\.github/workflows/images\\.yml@refs/tags/v${tag//./\\.}\$" \
-      --certificate-oidc-issuer "$OIDC_ISSUER" \
-      "$REGISTRY/$image:$tag")" \
-      || die "signature verification failed for $image:$tag; nothing was changed"
-    digest="$(printf '%s' "$output" | python3 -c '
+verify_image() {  # verify_image <name> <repository> <image path> <tag>
+  local name="$1" repository="$2" path="$3" tag="$4" output digest
+  output="$(cosign verify \
+    --certificate-identity-regexp "^https://github\\.com/normly/$repository/\\.github/workflows/images\\.yml@refs/tags/v${tag//./\\.}\$" \
+    --certificate-oidc-issuer "$OIDC_ISSUER" \
+    "$path:$tag")" \
+    || die "signature verification failed for $name:$tag; nothing was changed"
+  digest="$(printf '%s' "$output" | python3 -c '
 import json, sys
 print(json.load(sys.stdin)[0]["critical"]["image"]["docker-manifest-digest"])')" \
-      || die "cannot read the verified digest of $image:$tag; nothing was changed"
-    [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] \
-      || die "unexpected digest '$digest' for $image:$tag; nothing was changed"
-    DIGESTS[$image]="$digest"
+    || die "cannot read the verified digest of $name:$tag; nothing was changed"
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] \
+    || die "unexpected digest '$digest' for $name:$tag; nothing was changed"
+  DIGESTS[$name]="$digest"
+}
+
+verify_images() {
+  local tag="$1" image
+  for image in "${IMAGES[@]}"; do
+    verify_image "$image" web-app "$REGISTRY/$image" "$tag"
   done
 }
 
+check_pulled_digest() {  # check_pulled_digest <name> <image path> <tag>
+  local name="$1" path="$2" tag="$3" repo_digests
+  repo_digests="$(docker image inspect --format '{{json .RepoDigests}}' "$path:$tag")" \
+    || die "cannot inspect pulled image $name:$tag; nothing was started"
+  case "$repo_digests" in
+    *"\"$path@${DIGESTS[$name]}\""*) ;;
+    *) die "pulled $name:$tag does not match the verified digest ${DIGESTS[$name]} (tag re-pointed?); nothing was started" ;;
+  esac
+}
+
 check_pulled_digests() {
-  local tag="$1" image repo_digests
+  local tag="$1" image
   for image in "${IMAGES[@]}"; do
-    repo_digests="$(docker image inspect --format '{{json .RepoDigests}}' "$REGISTRY/$image:$tag")" \
-      || die "cannot inspect pulled image $image:$tag; nothing was started"
-    case "$repo_digests" in
-      *"\"$REGISTRY/$image@${DIGESTS[$image]}\""*) ;;
-      *) die "pulled $image:$tag does not match the verified digest ${DIGESTS[$image]} (tag re-pointed?); nothing was started" ;;
-    esac
+    check_pulled_digest "$image" "$REGISTRY/$image" "$tag"
   done
+}
+
+# Version of the document API a release runs with, read from its compose.yaml.
+# Empty when the instance has no knowledge database (NORMLY_KNOWLEDGE_DATABASE_URL)
+# or the release predates the document API: then it plays no part.
+# The subshell keeps .env out of the environment of the compose calls.
+retrieval_version() {
+  local tag="$1" url file="$RELEASES/$1/compose.yaml" version
+  url="$(normly_load_env "$NORMLY_DIR/.env" && printf '%s' "${NORMLY_KNOWLEDGE_DATABASE_URL:-}")" \
+    || die "cannot read $NORMLY_DIR/.env; nothing was changed"
+  if [ -z "$url" ] || [ ! -f "$file" ] || ! grep -qF "$RETRIEVAL_IMAGE:" "$file"; then
+    return 0
+  fi
+  version="$(sed -n "s|^ *image: $RETRIEVAL_IMAGE:\([0-9]*\.[0-9]*\.[0-9]*\)\$|\1|p" "$file")"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || die "cannot read the document API version of $tag; nothing was changed"
+  echo "$version"
+}
+
+verify_retrieval() {  # verify_retrieval <release tag> <version>
+  verify_image retrieval document-index-builder "$RETRIEVAL_IMAGE" "$2"
+  sed -i '/^retrieval /d' "$RELEASES/$1/verified-digests"
+  printf 'retrieval %s\n' "${DIGESTS[retrieval]}" >> "$RELEASES/$1/verified-digests"
+}
+
+pull_retrieval() {  # pull_retrieval <version>; by name, so a switched-off profile does not matter
+  docker pull "$RETRIEVAL_IMAGE:$1" > /dev/null \
+    || die "pull failed for retrieval:$1; nothing was started"
+  check_pulled_digest retrieval "$RETRIEVAL_IMAGE" "$1"
+}
+
+# Mounts the public key named in .env into the pipeline container. The key
+# lives on the host; the container sees it at a fixed path. The -e overrides
+# the host path that compose.yaml passes in from .env.
+KEY_ARGS=()
+load_key_args() {
+  [ -n "${NORMLY_KB_PUBLIC_KEY_FILE:-}" ] || return 0
+  [ -f "$NORMLY_KB_PUBLIC_KEY_FILE" ] \
+    || die "NORMLY_KB_PUBLIC_KEY_FILE ($NORMLY_KB_PUBLIC_KEY_FILE) is not a file; nothing was changed"
+  KEY_ARGS=(-v "$NORMLY_KB_PUBLIC_KEY_FILE:/kb-key.pem:ro" -e NORMLY_KB_PUBLIC_KEY_FILE=/kb-key.pem)
 }
 
 # Recover from a crash in the swap done by extract_assets: a lone <dir>.old is
@@ -172,7 +225,7 @@ deploy() {
   tag="$(normalise_tag "${1:?usage: normly-deploy deploy <vX.Y.Z>}")"
   take_lock
 
-  local current failed kb_version="none" backup_base
+  local current failed kb_version="none" backup_base retrieval
   current="$(read_state current_tag)"
   failed="$(read_state failed_rollout)"
   [ "$tag" != "$current" ] || die "$tag is already the current release" 2
@@ -180,6 +233,8 @@ deploy() {
 
   verify_images "$tag"
   extract_assets "$tag"
+  retrieval="$(retrieval_version "$tag")"
+  if [ -n "$retrieval" ]; then verify_retrieval "$tag" "$retrieval"; fi
 
   if [ -n "$current" ]; then
     # Knowledge-base version of the release that runs NOW (not the new one); a
@@ -204,6 +259,7 @@ deploy() {
 
   compose "$tag" pull || die "pull failed for $tag; nothing was changed"
   check_pulled_digests "$tag"
+  if [ -n "$retrieval" ]; then pull_retrieval "$retrieval"; fi
   if ! compose "$tag" up -d --no-build --wait --wait-timeout "$HEALTH_TIMEOUT"; then
     local hint="Inspect: NORMLY_IMAGE_TAG=$tag docker compose -f $RELEASES/$tag/compose.yaml logs."
     if [ -n "$current" ]; then
@@ -325,18 +381,12 @@ rollback() {
 
   local database_url drop_sql down_tag="$current" backup_rev head_rev verify_out
   local has_tombstones=0 backup_listing meta_flag tomb_problem
-  local since del_count del_shown final_count kept_problem kept_note="" replay_supported="" replay_note=""
-  local -a key_args=()
+  local since del_count del_shown final_count kept_problem kept_note="" retrieval replay_supported="" replay_note=""
   WORK="$(mktemp -d -t normly-rollback.XXXXXX)"; chmod 700 "$WORK"
   normly_load_env "$NORMLY_DIR/.env"
   database_url="${NORMLY_DATABASE_URL:?}"; database_url="${database_url/+psycopg/}"
-  if [ -n "${NORMLY_KB_PUBLIC_KEY_FILE:-}" ]; then
-    [ -f "$NORMLY_KB_PUBLIC_KEY_FILE" ] \
-      || die "NORMLY_KB_PUBLIC_KEY_FILE ($NORMLY_KB_PUBLIC_KEY_FILE) is not a file; nothing was changed"
-    # The key lives on the host; the container sees it at a fixed path. The -e
-    # overrides the host path that .env passes in through env_file.
-    key_args=(-v "$NORMLY_KB_PUBLIC_KEY_FILE:/kb-key.pem:ro" -e NORMLY_KB_PUBLIC_KEY_FILE=/kb-key.pem)
-  fi
+  load_key_args
+  retrieval="$(retrieval_version "$previous")"
 
   # Preflight, before anything destructive: the backup must come from the
   # schema the previous release expects, or the data-only restore would not fit.
@@ -380,7 +430,7 @@ print("yes" if json.load(sys.stdin).get("tombstones") is True else "no")' < "$WO
   # The knowledge-base dump must be fetchable and valid BEFORE the database is
   # dropped: the import comes after the drop and could not be undone.
   if [ "$kb_version" != "none" ] && [ -n "$kb_version" ]; then
-    verify_out="$(compose "$previous" run --rm --no-deps -T ${key_args[@]+"${key_args[@]}"} \
+    verify_out="$(compose "$previous" run --rm --no-deps -T ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} \
       --entrypoint python pipeline -m normly_core.exchange verify --fetch "$kb_version" 2>&1)" \
       || die "knowledge-base dump $kb_version cannot be verified: $verify_out; nothing was changed"
   fi
@@ -494,7 +544,7 @@ EOF
   fi
   compose "$previous" run --rm migrate
   if [ "$kb_version" != "none" ] && [ -n "$kb_version" ]; then
-    compose "$previous" run --rm --no-deps ${key_args[@]+"${key_args[@]}"} \
+    compose "$previous" run --rm --no-deps ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} \
       --entrypoint python pipeline -m normly_core.exchange import --fetch "$kb_version"
   fi
   # Retired identifiers first: user rows may point at them (foreign keys).
@@ -508,6 +558,14 @@ EOF
     compose "$previous" run --rm --no-deps -T --entrypoint python pipeline \
       -m normly_core.exchange replay-deletions < "$WORK/deletions-final.json"
   fi
+  # The document API must return the documents the restored user data points at.
+  if [ -n "$retrieval" ]; then
+    if [ "$kb_version" != "none" ] && [ -n "$kb_version" ]; then
+      compose "$previous" run --rm -T retrieval-import "$kb_version"
+    else
+      echo "WARNING: the knowledge database keeps its version while the application database has none; run normly-deploy kb-import <version>" >&2
+    fi
+  fi
   compose "$previous" up -d --no-build --wait --wait-timeout "$HEALTH_TIMEOUT"
   DESTRUCTIVE=0
 
@@ -517,6 +575,47 @@ EOF
   rm -f "$STATE/failed_rollout"
   ln -sfn "$RELEASES/$previous" "$NORMLY_DIR/current"
   echo "rolled back to $previous"
+}
+
+# Import one knowledge-base version into both databases. Citations and
+# watchlists in the application database point at the documents the document
+# API returns, so both must hold the same version (ADR-031). The application
+# database goes first: until the second import is done the document API still
+# returns the old identifiers, and those stay valid there as tombstones.
+kb_import() {
+  local version="${1:-}" current retrieval app_version api_version
+  [[ "$version" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$ ]] \
+    || die "usage: normly-deploy kb-import <version>, e.g. 2026.10.1 (not \"latest\": both databases must get the same version)" 2
+  current="$(read_state current_tag)"
+  [ -n "$current" ] || die "no release is deployed; nothing was changed"
+  take_lock
+  recover_release_folder "$current"
+  [ -d "$RELEASES/$current" ] || die "release files for $current are missing in $RELEASES; nothing was changed"
+  retrieval="$(retrieval_version "$current")"
+  if [ -n "$retrieval" ]; then
+    verify_retrieval "$current" "$retrieval"
+    pull_retrieval "$retrieval"
+  fi
+  normly_load_env "$NORMLY_DIR/.env"
+  load_key_args
+
+  compose "$current" run --rm --no-deps -T ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} kb-import "$version" \
+    || die "import of $version into the application database failed; it keeps its previous version"
+  if [ -z "$retrieval" ]; then
+    echo "imported $version"
+    return 0
+  fi
+  compose "$current" run --rm -T retrieval-import "$version" \
+    || die "import of $version into the knowledge database failed; the two databases now differ. Run the same command again before users rely on new documents"
+
+  app_version="$(compose "$current" run --rm --no-deps -T --entrypoint python pipeline \
+    -m normly_core.exchange info | tail -n 1)"
+  api_version="$(compose "$current" run --rm --no-deps -T --entrypoint python retrieval-import \
+    -m normly_core.exchange info | tail -n 1)"
+  if [ "$app_version" != "$version" ] || [ "$api_version" != "$version" ]; then
+    die "the databases report different versions: application '$app_version', knowledge '$api_version'"
+  fi
+  echo "imported $version into both databases"
 }
 
 status() {
@@ -531,6 +630,7 @@ status() {
 case "${1:-}" in
   deploy) shift; deploy "$@" ;;
   rollback) shift; rollback "$@" ;;
+  kb-import) shift; kb_import "$@" ;;
   status) status ;;
-  *) echo "usage: normly-deploy {deploy <vX.Y.Z>|rollback --age-identity FILE [--yes]|status}" >&2; exit 2 ;;
+  *) echo "usage: normly-deploy {deploy <vX.Y.Z>|rollback --age-identity FILE [--yes]|kb-import <version>|status}" >&2; exit 2 ;;
 esac

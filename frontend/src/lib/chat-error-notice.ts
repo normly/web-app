@@ -34,11 +34,19 @@ export async function chatErrorNotice(
   const detail = body?.detail;
   if (response.status === 429 && isBudgetDetail(detail)) {
     const time = formatResetTime(detail.resets_at, locale, now);
+    // An account's daily limit on stored chats (REQ-SEC-010).
+    if (detail.reason === "storage_limit_reached") {
+      return interpolate(t("chat.storageLimitReached"), { time });
+    }
     const key: TranslationKey =
       detail.reason === "quota_exhausted"
         ? detail.anonymous ? "chat.quotaExhaustedAnonymous" : "chat.quotaExhausted"
         : detail.anonymous ? "chat.poolExhaustedAnonymous" : "chat.poolExhausted";
     return interpolate(t(key), { time });
+  }
+  // api/'s per-caller limit, reached through chat/: a short wait helps.
+  if (response.status === 429 && detail === "rate_limited") {
+    return t("chat.rateLimited");
   }
   if (response.status === 400 && detail === "message_too_long") {
     return interpolate(t("chat.messageTooLong"), { max: String(MAX_MESSAGE_CHARS) });

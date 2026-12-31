@@ -16,8 +16,9 @@
 #     "$" is literal, unlike in Compose), the last assignment wins. A UTF-8 BOM
 #     is ignored.
 #   - Only NORMLY_DATABASE_URL, NORMLY_BACKUP_AGE_RECIPIENT,
-#     NORMLY_BACKUP_REMOTE, NORMLY_KB_PUBLIC_KEY_FILE, NORMLY_KB_BASE_URL and
-#     RCLONE_* / AWS_* (rclone credentials) are exported.
+#     NORMLY_BACKUP_REMOTE, NORMLY_KB_PUBLIC_KEY_FILE, NORMLY_KB_BASE_URL,
+#     NORMLY_KNOWLEDGE_DATABASE_URL and RCLONE_* / AWS_* (rclone credentials)
+#     are exported.
 #   - A missing file is allowed (nothing is exported). A missing python3 or a
 #     file that exists but cannot be read is an error: message on stderr,
 #     non-zero return.
@@ -41,6 +42,7 @@ ALLOWED = {
     "NORMLY_BACKUP_REMOTE",
     "NORMLY_KB_PUBLIC_KEY_FILE",
     "NORMLY_KB_BASE_URL",
+    "NORMLY_KNOWLEDGE_DATABASE_URL",
 }
 PREFIXES = ("RCLONE_", "AWS_")
 LINE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")

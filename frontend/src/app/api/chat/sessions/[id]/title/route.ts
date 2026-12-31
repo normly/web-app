@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { backendPath, isUuid } from "@/lib/backend-path";
 import { readSessionCookies } from "@/lib/session-cookies";
 
 export async function POST(
@@ -14,8 +15,11 @@ export async function POST(
     return NextResponse.json({ detail: "account session required" }, { status: 401 });
   }
   const { id } = await params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ detail: "invalid id" }, { status: 400 });
+  }
   const backendResponse = await fetch(
-    `${getBackendUrls().chat}/v1/chat/sessions/${encodeURIComponent(id)}/title`,
+    getBackendUrls().chat + backendPath("v1", "chat", "sessions", id, "title"),
     { method: "POST", headers: { Authorization: `Bearer ${accountSessionToken}` } },
   );
   const body = await backendResponse.json().catch(() => ({}));

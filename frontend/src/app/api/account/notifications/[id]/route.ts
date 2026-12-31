@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { backendPath, isUuid } from "@/lib/backend-path";
 import { readSessionCookies } from "@/lib/session-cookies";
 
 export async function PATCH(
@@ -14,8 +15,11 @@ export async function PATCH(
     return NextResponse.json({ detail: "not authenticated" }, { status: 401 });
   }
   const { id } = await params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ detail: "invalid id" }, { status: 400 });
+  }
   const backendResponse = await fetch(
-    `${getBackendUrls().accounts}/v1/accounts/notifications/${id}`,
+    getBackendUrls().accounts + backendPath("v1", "accounts", "notifications", id),
     { method: "PATCH", headers: { Authorization: `Bearer ${accountSessionToken}` } },
   );
   const body = await backendResponse.json();

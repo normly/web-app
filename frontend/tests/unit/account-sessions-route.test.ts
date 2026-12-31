@@ -59,22 +59,22 @@ describe("DELETE /api/account/sessions/[sessionId]", () => {
       new Response(JSON.stringify({ status: "session_revoked" }), { status: 200 }),
     );
 
-    const request = new NextRequest("http://localhost/api/account/sessions/sess-2", {
+    const request = new NextRequest("http://localhost/api/account/sessions/9c8b7a6d-5e4f-4321-8fed-cba987654321", {
       method: "DELETE", headers: { cookie: "normly_account_session=acct-tok" },
     });
-    const response = await DELETE(request, { params: Promise.resolve({ sessionId: "sess-2" }) });
+    const response = await DELETE(request, { params: Promise.resolve({ sessionId: "9c8b7a6d-5e4f-4321-8fed-cba987654321" }) });
 
     expect(response.status).toBe(200);
     const [calledUrl, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(calledUrl).toBe("http://accounts.internal/v1/accounts/sessions/sess-2");
+    expect(calledUrl).toBe("http://accounts.internal/v1/accounts/sessions/9c8b7a6d-5e4f-4321-8fed-cba987654321");
     expect(init.headers.Authorization).toBe("Bearer acct-tok");
   });
 
   it("returns 401 without an account session cookie", async () => {
-    const request = new NextRequest("http://localhost/api/account/sessions/sess-2", {
+    const request = new NextRequest("http://localhost/api/account/sessions/9c8b7a6d-5e4f-4321-8fed-cba987654321", {
       method: "DELETE",
     });
-    const response = await DELETE(request, { params: Promise.resolve({ sessionId: "sess-2" }) });
+    const response = await DELETE(request, { params: Promise.resolve({ sessionId: "9c8b7a6d-5e4f-4321-8fed-cba987654321" }) });
     expect(response.status).toBe(401);
   });
 });

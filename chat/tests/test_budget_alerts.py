@@ -4,9 +4,18 @@
 import logging
 from datetime import datetime, timezone
 
+import pytest
+
 from normly_core.notifications.email import RecordingEmailSender
 
 from normly_chat.budget_alerts import BudgetAlert, BudgetAlerter
+
+
+@pytest.fixture(autouse=True)
+def _alert_logger_enabled():
+    # The Alembic fileConfig run by any earlier test that migrates the
+    # database disables existing loggers, this one included.
+    logging.getLogger("normly_chat.budget_alerts").disabled = False
 
 _ALERT = BudgetAlert(
     pool="anonymous", period="2026-10", threshold=80, total_tokens=8_100_000,

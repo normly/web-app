@@ -42,7 +42,7 @@ Split into chapters so that readers can read selectively instead of the whole do
 
 ## Requirement index
 
-78 requirements in 17 groups. All in [03-requirements.md](03-requirements.md).
+87 requirements in 17 groups. All in [03-requirements.md](03-requirements.md).
 
 ### REQ-UI — User interface
 
@@ -179,6 +179,16 @@ Split into chapters so that readers can read selectively instead of the whole do
 | [`REQ-SEC-002`](03-requirements.md#req-sec-002-key-management) | Key management | 3.13 |
 | [`REQ-SEC-003`](03-requirements.md#req-sec-003-publisher-specific-data-keys-and-cryptographic-erasure) | Publisher-specific data keys and cryptographic erasure | 3.13 |
 | [`REQ-SEC-004`](03-requirements.md#req-sec-004-protection-against-bulk-extraction) | Protection against bulk extraction | 3.13 |
+| [`REQ-SEC-005`](03-requirements.md#req-sec-005-ending-sign-ins-on-credential-and-address-changes) | Ending sign-ins on credential and address changes | 3.13 |
+| [`REQ-SEC-006`](03-requirements.md#req-sec-006-limits-on-sign-in-and-account-mails-no-account-enumeration) | Limits on sign-in and account mails; no account enumeration | 3.13 |
+| [`REQ-SEC-007`](03-requirements.md#req-sec-007-password-policy) | Password policy | 3.13 |
+| [`REQ-SEC-008`](03-requirements.md#req-sec-008-cross-site-request-protection-for-state-changing-requests) | Cross-site request protection for state-changing requests | 3.13 |
+| [`REQ-SEC-009`](03-requirements.md#req-sec-009-sign-in-with-google-bound-to-the-starting-browser) | Sign-in with Google bound to the starting browser | 3.13 |
+| [`REQ-SEC-010`](03-requirements.md#req-sec-010-limits-on-user-input-and-stored-content) | Limits on user input and stored content | 3.13 |
+| [`REQ-SEC-011`](03-requirements.md#req-sec-011-http-security-headers) | HTTP security headers | 3.13 |
+| [`REQ-SEC-012`](03-requirements.md#req-sec-012-session-tokens-only-in-httponly-cookies) | Session tokens only in HttpOnly cookies | 3.13 |
+| [`REQ-SEC-013`](03-requirements.md#req-sec-013-pinned-build-inputs-and-isolated-containers) | Pinned build inputs and isolated containers | 3.13 |
+| [`REQ-SEC-014`](03-requirements.md#req-sec-014-one-time-links-act-only-on-request-malformed-requests-are-refused) | One-time links act only on request; malformed requests are refused | 3.13 |
 
 ### REQ-DRM — Protected display and offline use
 
@@ -207,3 +217,4 @@ Split into chapters so that readers can read selectively instead of the whole do
 | [`REQ-ACC-003`](03-requirements.md#req-acc-003-quota-for-anonymous-use) | Quota for anonymous use | 3.16 |
 | [`REQ-ACC-004`](03-requirements.md#req-acc-004-functions-requiring-an-account) | Functions requiring an account | 3.16 |
 | [`REQ-ACC-005`](03-requirements.md#req-acc-005-cost-budget-for-language-model-use) | Cost budget for language-model use | 3.16 |
+| [`REQ-ACC-006`](03-requirements.md#req-acc-006-roles-and-user-management) | Roles and user management | 3.16 |

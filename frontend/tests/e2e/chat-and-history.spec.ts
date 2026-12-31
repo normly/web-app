@@ -3,9 +3,10 @@
 // Copyright (C) 2026 normly contributors
 
 import { test, expect } from "@playwright/test";
+import { signInAfterRegistering } from "./sign-in";
 
 test.describe("registration, login, and chat history", () => {
-  test("a new user can register, and their session survives a page reload", async ({ page }) => {
+  test("a new user can register, sign in, and their session survives a page reload", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: "Anmelden" }).click();
     await page.getByRole("link", { name: "Registrieren" }).click();
@@ -20,10 +21,7 @@ test.describe("registration, login, and chat history", () => {
     await page.getByLabel("E-Mail-Adresse").fill(email);
     await page.getByLabel("Passwort").fill("correct horse battery staple");
     await page.getByRole("button", { name: "Konto erstellen" }).click();
-
-    // RegisterForm's onSuccess navigates to "/" (no dialog to close anymore --
-    // /login and /signup are full pages, not a modal).
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await signInAfterRegistering(page, email);
 
     await page.reload();
     const sessionResponse = await page.request.get("/api/auth/session");
@@ -43,7 +41,7 @@ test.describe("registration, login, and chat history", () => {
     await page.getByLabel("E-Mail-Adresse").fill(email);
     await page.getByLabel("Passwort").fill("correct horse battery staple");
     await page.getByRole("button", { name: "Konto erstellen" }).click();
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await signInAfterRegistering(page, email);
 
     await page.goto("/");
     await expect(page.getByText("Noch keine Chats vorhanden.")).toBeVisible();
@@ -55,7 +53,7 @@ test.describe("registration, login, and chat history", () => {
     await page.getByLabel("E-Mail-Adresse").fill(email);
     await page.getByLabel("Passwort").fill("correct horse battery staple");
     await page.getByRole("button", { name: "Konto erstellen" }).click();
-    await expect(page).toHaveURL("http://localhost:3000/");
+    await signInAfterRegistering(page, email);
 
     // An unknown designation answers structurally with a fallback: no model
     // and no knowledge-base data needed.

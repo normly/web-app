@@ -39,6 +39,10 @@ describe("auth Route Handlers", () => {
 
     expect(response.status).toBe(200);
     expect(response.cookies.get("normly_account_session")?.value).toBe("acct-tok");
+    // The token travels only in the HttpOnly cookie, never to page scripts.
+    expect(await response.json()).toEqual({
+      account: { id: "1", email: "a@example.de", email_verified: true },
+    });
   });
 
   it("login passes through a 401 without setting a cookie", async () => {
@@ -123,7 +127,7 @@ describe("auth Route Handlers", () => {
     });
     const response = await session(request);
     const body = await response.json();
-    expect(body.account).toEqual({ accountId: "1", email: "a@example.de" });
+    expect(body.account).toEqual({ accountId: "1", email: "a@example.de", role: "user", publisherId: null });
   });
 
   it("session check forwards the stored notification preference", async () => {
@@ -163,6 +167,7 @@ describe("auth Route Handlers", () => {
       hasAvatar: false,
       hasPassword: true,
       notificationPreference: "both",
+      role: "user", publisherId: null,
     });
   });
 

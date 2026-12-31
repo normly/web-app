@@ -31,8 +31,10 @@ describe("SignupPageContent", () => {
     expect(screen.getByRole("link", { name: "Anmelden" })).toHaveAttribute("href", "/login");
   });
 
-  it("navigates home after a successful registration", async () => {
-    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+  async function submitRegistration(status: number) {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: "check_your_email" }), { status }),
+    );
     render(
       <LocaleProvider initialLocale="de">
         <SignupPageContent />
@@ -45,6 +47,20 @@ describe("SignupPageContent", () => {
       target: { value: "correct horse battery staple" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Konto erstellen" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+  }
+
+  it("asks to check the inbox after registering, without signing in", async () => {
+    await submitRegistration(200);
+
+    expect(
+      await screen.findByText(/Wir haben dir eine E-Mail an new@example\.de geschickt/),
+    ).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("says so when there were too many attempts", async () => {
+    await submitRegistration(429);
+
+    expect(await screen.findByText(/Zu viele Versuche/)).toBeInTheDocument();
   });
 });

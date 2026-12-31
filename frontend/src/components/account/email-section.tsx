@@ -10,22 +10,43 @@ import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n/provider";
 import type { AccountSummary } from "@/lib/account-response";
 
+type Status = "idle" | "sent" | "wrongPassword" | "reauthRequired" | "error";
+
 export function EmailSection({ account }: { account: AccountSummary }) {
   const { t } = useTranslation();
   const [newEmail, setNewEmail] = React.useState("");
-  const [status, setStatus] = React.useState<"idle" | "sent" | "error">("idle");
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [status, setStatus] = React.useState<Status>("idle");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setIsSubmitting(true);
     try {
+      // A session alone does not move the account: the password is repeated,
+      // or a passwordless account must have signed in recently (REQ-SEC-005).
+      const payload = account.hasPassword
+        ? { new_email: newEmail, current_password: currentPassword }
+        : { new_email: newEmail };
       const response = await fetch("/api/account/email", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ new_email: newEmail }),
+        body: JSON.stringify(payload),
       });
-      setStatus(response.ok ? "sent" : "error");
+      if (response.ok) {
+        setStatus("sent");
+        return;
+      }
+      const body = await response.json().catch(() => ({}));
+      if (body.detail === "current password is incorrect") {
+        setStatus("wrongPassword");
+      } else if (body.detail === "reauthentication_required") {
+        setStatus("reauthRequired");
+      } else {
+        setStatus("error");
+      }
+    } catch {
+      setStatus("error");
     } finally {
       setIsSubmitting(false);
     }
@@ -48,6 +69,21 @@ export function EmailSection({ account }: { account: AccountSummary }) {
               required
             />
           </label>
+          {account.hasPassword && (
+            <label className="flex flex-col gap-1 text-sm">
+              {t("account.currentPasswordLabel")}
+              <Input
+                type="password" autoComplete="current-password" value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)} required
+              />
+            </label>
+          )}
+          {status === "wrongPassword" && (
+            <p className="text-sm text-destructive">{t("account.emailChangePasswordError")}</p>
+          )}
+          {status === "reauthRequired" && (
+            <p className="text-sm text-destructive">{t("account.emailChangeReauthRequired")}</p>
+          )}
           {status === "error" && (
             <p className="text-sm text-destructive">{t("account.emailChangeGenericError")}</p>
           )}

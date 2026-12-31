@@ -7,18 +7,28 @@
 import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { interpolate } from "@/lib/i18n/interpolate";
 import { useTranslation } from "@/lib/i18n/provider";
+import type { TranslationKey } from "@/lib/i18n/dictionary-keys";
+import { passwordRefusalMessage } from "@/lib/password-policy";
+import { NewPasswordInput } from "@/components/auth/new-password-input";
 
-export function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
+// Registering does not sign in: the answer is the same for a new and an
+// existing address, and the session comes with the verification link
+// (REQ-SEC-006).
+export function RegisterForm() {
   const { t } = useTranslation();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [error, setError] = React.useState(false);
+  const [error, setError] = React.useState<"none" | "generic" | "tooMany">("none");
+  const [refusal, setRefusal] = React.useState<TranslationKey | null>(null);
+  const [sentTo, setSentTo] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setError(false);
+    setError("none");
+    setRefusal(null);
     setIsSubmitting(true);
     try {
       const response = await fetch("/api/auth/register", {
@@ -27,14 +37,23 @@ export function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
         body: JSON.stringify({ email, password }),
       });
       if (response.ok) {
-        onSuccess();
+        setSentTo(email);
       } else {
-        setError(true);
+        const message = await passwordRefusalMessage(response);
+        if (message !== null) {
+          setRefusal(message);
+        } else {
+          setError(response.status === 429 ? "tooMany" : "generic");
+        }
       }
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (sentTo !== null) {
+    return <p className="text-sm">{interpolate(t("auth.registerCheckEmail"), { email: sentTo })}</p>;
+  }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
@@ -47,16 +66,12 @@ export function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
           required
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        {t("auth.passwordLabel")}
-        <Input
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-        />
-      </label>
-      {error && <p className="text-sm text-red-600">{t("auth.genericError")}</p>}
+      <NewPasswordInput
+        label={t("auth.passwordLabel")} value={password} onChange={setPassword}
+        refusal={refusal}
+      />
+      {error === "generic" && <p className="text-sm text-red-600">{t("auth.genericError")}</p>}
+      {error === "tooMany" && <p className="text-sm text-red-600">{t("auth.tooManyAttempts")}</p>}
       <Button type="submit" disabled={isSubmitting}>
         {t("auth.registerButton")}
       </Button>

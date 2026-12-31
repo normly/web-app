@@ -176,5 +176,7 @@ COPY --chown=normly:normly compose.yaml /app/deploy/compose.yaml
 COPY --chown=normly:normly docker/caddy/Caddyfile /app/deploy/docker/caddy/Caddyfile
 COPY --chown=normly:normly scripts/normly-deploy scripts/normly-backup scripts/normly-backup-retention.py scripts/normly-cleanup scripts/normly-env.sh /app/deploy/scripts/
 COPY --chown=normly:normly deploy/systemd /app/deploy/systemd
+# Mounted into retrieval-import, whose image carries no knowledge-base key.
+COPY --chown=normly:normly core/src/normly_core/exchange/keys/kb-signing.pub.pem /app/deploy/core/src/normly_core/exchange/keys/kb-signing.pub.pem
 USER normly
 ENTRYPOINT ["python", "-m", "normly_core.pipeline"]

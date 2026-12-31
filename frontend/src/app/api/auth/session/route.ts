@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrls } from "@/lib/backend-urls";
-import { readSessionCookies } from "@/lib/session-cookies";
+import { clearAccountSessionCookie, readSessionCookies } from "@/lib/session-cookies";
 import { mapAccountSummary } from "@/lib/account-response";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // resending a dead token as Authorization on every subsequent
     // /api/chat/etc. call by clearing the stale cookie here too.
     const response = NextResponse.json({ account: null });
-    response.cookies.delete("normly_account_session");
+    clearAccountSessionCookie(response);
     return response;
   }
   const body = await backendResponse.json();

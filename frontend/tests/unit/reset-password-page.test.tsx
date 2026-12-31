@@ -62,4 +62,28 @@ describe("ResetPasswordContent", () => {
       expect(screen.getByText("Dieser Link ist ungültig oder abgelaufen.")).toBeInTheDocument(),
     );
   });
+
+  it("explains a new password the password policy refuses, not an invalid link", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "password_too_short" }), { status: 422 }),
+    );
+
+    render(
+      <LocaleProvider initialLocale="en">
+        <ResetPasswordContent />
+      </LocaleProvider>,
+    );
+    expect(screen.getByLabelText("New password")).toHaveAccessibleDescription(
+      /At least 12 and at most 128 characters/,
+    );
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "short" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("The password is too short. It needs at least 12 characters."),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("This link is invalid or has expired.")).not.toBeInTheDocument();
+  });
 });

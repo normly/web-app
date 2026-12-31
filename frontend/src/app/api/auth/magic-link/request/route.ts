@@ -2,16 +2,20 @@
 // Copyright (C) 2026 normly contributors
 
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/read-json";
 import { getBackendUrls } from "@/lib/backend-urls";
+import { rateLimitHeaders } from "@/lib/rate-limit-headers";
 import { localeFromRequest } from "@/lib/i18n/resolve-locale";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const payload = await request.json();
+  const parsed = await readJson(request);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
   const backendResponse = await fetch(
     `${getBackendUrls().accounts}/v1/accounts/magic-link/request`,
     {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...rateLimitHeaders(request) },
       body: JSON.stringify({ ...payload, locale: localeFromRequest(request) }),
     },
   );

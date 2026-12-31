@@ -16,14 +16,20 @@ from normly_core.graph.postgres.repositories import (
     PostgresAccountSessionRepository,
 )
 
+from normly_accounts.auth_limits import AuthRateLimiter, get_auth_limiter
 from normly_accounts.dependencies import get_session
 from normly_accounts.schemas import AccountResponse, LoginRequest, LogoutRequest, \
     SessionResponse
-from normly_accounts.security import generate_token, verify_password
+from normly_accounts.security import generate_token, hash_password, verify_password
 
 login_router = APIRouter(prefix="/v1/accounts", tags=["login"])
 
 _SESSION_LIFETIME = timedelta(days=30)
+
+# Checked against when there is no hash to check: an unknown address or an
+# account without a password then costs the same bcrypt round as a wrong
+# password, so the response time does not tell them apart (REQ-SEC-006).
+_DUMMY_PASSWORD_HASH = hash_password("normly-login-timing-equaliser")
 
 
 def avatar_data_url(account: Account) -> str | None:
@@ -34,6 +40,10 @@ def avatar_data_url(account: Account) -> str | None:
 
 
 def _create_session_response(account: Account, session: Session) -> SessionResponse:
+    # Every sign-in path ends here (password, magic link, Google, registration,
+    # invitation), so this one check refuses a blocked account on all of them.
+    if account.blocked_at is not None:
+        raise HTTPException(status_code=403, detail="account_blocked")
     now = datetime.now(timezone.utc)
     session_repo = PostgresAccountSessionRepository(session)
     created = session_repo.create_session(
@@ -73,20 +83,34 @@ def _create_session_response(account: Account, session: Session) -> SessionRespo
 
 
 @login_router.post("/login", response_model=SessionResponse)
-def login(payload: LoginRequest, session: Session = Depends(get_session)) -> SessionResponse:
+def login(
+    payload: LoginRequest, session: Session = Depends(get_session),
+    limiter: AuthRateLimiter = Depends(get_auth_limiter),
+) -> SessionResponse:
+    # First, before any query of our own (the limiter commits), and before the
+    # password check: a locked address is refused even with the right
+    # password, or the lock would not stop guessing.
+    attempt = limiter.begin_login(payload.email)
     account_repo = PostgresAccountRepository(session)
     account = account_repo.get_account_by_email(payload.email)
 
     # Same 401 whether the email is unknown or the password is wrong --
     # enumeration protection. A Google-only account (password_hash is None)
-    # also falls through to this branch: verify_password is never called
-    # against a None hash.
-    if account is None or account.password_hash is None or not verify_password(
-        payload.password, account.password_hash
-    ):
+    # is checked against the dummy hash and always fails.
+    stored_hash = account.password_hash if account is not None else None
+    password_ok = verify_password(payload.password, stored_hash or _DUMMY_PASSWORD_HASH)
+    if stored_hash is None or not password_ok:
         raise HTTPException(status_code=401, detail="invalid email or password")
 
-    return _create_session_response(account, session)
+    # An invitation accept may have reset this account since it was read
+    # (ADR-030). Re-read it under a row lock, held until the session commits:
+    # a hash that changed means the verified password no longer counts.
+    locked = account_repo.lock_account(account.id)
+    if locked is None or locked.password_hash != account.password_hash:
+        raise HTTPException(status_code=401, detail="invalid email or password")
+
+    attempt.succeeded()
+    return _create_session_response(locked, session)
 
 
 @login_router.post("/logout")

@@ -1,6 +1,6 @@
 [project]
 name = "normly-accounts"
-version = "0.2.0"
+version = "0.3.0"
 description = "normly free core: account registration, login, and session service"
 requires-python = ">=3.11"
 license = { text = "AGPL-3.0-or-later" }
@@ -13,7 +13,7 @@ dependencies = [
     "bcrypt>=4.0,<5.0",
     "email-validator>=2.0,<3.0",
     "httpx>=0.27,<1.0",
-    "Pillow>=10.0,<12.0",
+    "Pillow>=13.0,<14.0",
     "python-multipart>=0.0.9,<1.0",
 ]
 

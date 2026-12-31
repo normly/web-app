@@ -47,6 +47,26 @@ describe("POST /api/chat", () => {
     expect(response.cookies.get("normly_session")?.value).toBe("new-session-token");
   });
 
+  it("passes chat/'s Retry-After on with a refusal", async () => {
+    vi.stubEnv("NORMLY_API_BASE_URL", "http://api.internal");
+    vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");
+    vi.stubEnv("NORMLY_CHAT_BASE_URL", "http://chat.internal");
+    const detail = { reason: "storage_limit_reached", resets_at: "2026-12-02T00:00:00Z", anonymous: false };
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail }), { status: 429, headers: { "Retry-After": "3600" } }),
+    );
+
+    const response = await POST(new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({ jurisdiction: "DE", language: "de", message: "Testfrage" }),
+      headers: { "content-type": "application/json" },
+    }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("3600");
+    expect((await response.json()).detail).toEqual(detail);
+  });
+
   it("forwards an existing account session cookie as an Authorization header", async () => {
     vi.stubEnv("NORMLY_API_BASE_URL", "http://api.internal");
     vi.stubEnv("NORMLY_ACCOUNTS_BASE_URL", "http://accounts.internal");

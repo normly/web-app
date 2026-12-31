@@ -30,3 +30,11 @@ def test_without_headers_the_connection_address_is_used():
 def test_an_anon_id_that_is_no_uuid_is_dropped():
     request = _request({"X-Normly-Anon-Id": "x" * 500, "X-Forwarded-For": "1.2.3.4"})
     assert anonymous_caller_keys(request) == ("anon:1.2.3.4", "anon-address:1.2.3.4")
+
+
+def test_an_ipv6_caller_is_capped_per_64_prefix():
+    # One connection usually gets a whole /64; per single address, rotating
+    # within it would buy a fresh address quota each time.
+    first = anonymous_caller_keys(_request({"X-Forwarded-For": "2001:db8:1:2::7"}))
+    second = anonymous_caller_keys(_request({"X-Forwarded-For": "2001:db8:1:2::8"}))
+    assert first[1] == second[1] == "anon-address:2001:db8:1:2::/64"

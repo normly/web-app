@@ -21,6 +21,13 @@ profile_router = APIRouter(prefix="/v1/accounts", tags=["profile"])
 
 _MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 _AVATAR_SIZE = (256, 256)
+# Only these decoders ever see an upload; every other Pillow plugin is
+# skipped when the file is opened, not just refused afterwards.
+_AVATAR_FORMATS = ("JPEG", "PNG", "WEBP")
+# A few hundred bytes of PNG can declare a picture of billions of pixels, so
+# the size the header declares is checked before any pixel is decoded
+# (REQ-SEC-010). 25 megapixels leaves room for current phone photos.
+_MAX_AVATAR_PIXELS = 25_000_000
 
 
 def _account_response(account: Account) -> AccountResponse:
@@ -70,20 +77,32 @@ def upload_avatar(
         raise HTTPException(status_code=400, detail="avatar image exceeds the 5 MB limit")
 
     try:
-        image = Image.open(io.BytesIO(raw))
+        image = Image.open(io.BytesIO(raw), formats=_AVATAR_FORMATS)
+    except UnidentifiedImageError:
+        raise HTTPException(status_code=400, detail="avatar must be a JPEG, PNG, or WebP image")
+    except Image.DecompressionBombError:
+        raise HTTPException(status_code=400, detail="avatar_too_large")
+    except OSError:
+        raise HTTPException(status_code=400, detail="avatar must be a valid image file")
+    width, height = image.size
+    if width * height > _MAX_AVATAR_PIXELS:
+        raise HTTPException(status_code=400, detail="avatar_too_large")
+
+    try:
         image.verify()
         # verify() invalidates the file handle for further use -- Image.open
         # again on the same bytes to get a usable image for resizing.
-        image = Image.open(io.BytesIO(raw))
-        if image.format not in ("JPEG", "PNG", "WEBP"):
-            raise HTTPException(
-                status_code=400, detail="avatar must be a JPEG, PNG, or WebP image"
-            )
+        image = Image.open(io.BytesIO(raw), formats=_AVATAR_FORMATS)
+        # A JPEG can be decoded straight at a reduced scale; the others are
+        # bounded by the pixel check above.
+        image.draft("RGB", _AVATAR_SIZE)
         # Pixel data isn't decoded until convert()/thumbnail() actually read
         # it, so a truncated/corrupt body can pass open() and verify() clean
         # and only raise OSError here -- keep these calls inside the try.
         image = image.convert("RGB")
         image.thumbnail(_AVATAR_SIZE, Image.LANCZOS)
+    except Image.DecompressionBombError:
+        raise HTTPException(status_code=400, detail="avatar_too_large")
     except (UnidentifiedImageError, OSError):
         raise HTTPException(status_code=400, detail="avatar must be a valid image file")
 

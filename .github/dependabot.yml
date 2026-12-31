@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 normly contributors
+#
+# Keeps the SHA-pinned actions and the digest-pinned third-party images in
+# compose.yaml current (REQ-SEC-013). Pull requests target develop like every
+# other change (CONTRIBUTING.md) and go through the normal review.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    ignore:
+      # v4 installs cosign 3; normly-deploy's signature check must be re-tested
+      # first (see the header of .github/workflows/images.yml).
+      - dependency-name: sigstore/cosign-installer
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    ignore:
+      # Our own images: the tag is chosen per release by NORMLY_IMAGE_TAG.
+      - dependency-name: ghcr.io/normly/*
