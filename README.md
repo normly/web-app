@@ -1,14 +1,35 @@
-# normly
+<div align="center">
 
-**AI-powered norms and standards, open to everyone.**
+<a href="https://www.normly.ai">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/normly-logo-dunkel.svg">
+    <img src=".github/assets/normly-logo-hell.svg" alt="normly" width="420">
+  </picture>
+</a>
+
+<h3>AI-powered norms and standards, open to everyone.</h3>
+
+<a href="https://github.com/normly/web-app/actions/workflows/ci.yml"><img src="https://github.com/normly/web-app/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
+<a href="https://github.com/normly/web-app/tags"><img src="https://img.shields.io/github/v/tag/normly/web-app?label=version&color=9a6a12" alt="version"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-9a6a12" alt="license"></a>
+<a href="docs/guide/developer-onboarding.md"><img src="https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white" alt="python"></a>
+<a href="docs/guide/self-hosting.md"><img src="https://img.shields.io/badge/container-ghcr.io-1f6feb?logo=docker&logoColor=white" alt="container"></a>
+<a href="#status"><img src="https://img.shields.io/badge/status-early%20development-bf5b04" alt="status"></a>
+
+[Website](https://www.normly.ai) &nbsp;•&nbsp; [Self-hosting](docs/guide/self-hosting.md) &nbsp;•&nbsp; [Developer guide](docs/guide/developer-onboarding.md) &nbsp;•&nbsp; [Architecture decisions](docs/adr/) &nbsp;•&nbsp; [Contributing](CONTRIBUTING.md)
+
+</div>
+
+---
 
 normly makes knowledge about norms and standards as freely accessible as
 the law allows — and builds an open, machine-readable reference graph on top
 of it: which standards reference each other, what was superseded by what,
 and which legal provision references which standard.
 
-> ⚠️ **Early development stage.** This repository is under construction.
-> There is no working release yet and no stable API.
+> [!WARNING]
+> **Early development stage.** This repository is under construction.
+> Early releases are available, but the API is not stable yet.
 
 ## Why
 
@@ -28,14 +49,14 @@ businesses.
 normly follows an **open-core model**. The line runs through content, not
 through the access path.
 
-**Free** — the core, the reference graph, and all content that may be freely
-redistributed: official works, DGUV Regeln, BAuA technical rules, EU
-directives via EUR-Lex, open standards. Usable without an account, without
-payment, self-hostable.
+| 🔓 Free | 💼 Paid |
+|---|---|
+| The core and the reference graph | Managed hosting with an SLA |
+| Official works, DGUV Regeln, BAuA technical rules | Compliance instances with an audit trail |
+| EU directives via EUR-Lex, open standards | Integrations into CAD and ERP systems |
+| Usable without an account, without payment, self-hostable | Instances with contractually licensed full texts of standards |
 
-**Paid** — managed hosting with an SLA, compliance instances with an audit
-trail, integrations into CAD and ERP systems, and instances with
-contractually licensed full texts of standards.
+The free part covers all content that may be freely redistributed.
 
 Copyrighted full texts are **not** redistributed freely. Where they are
 processed, that happens on a contractual basis — with revenue share for the
